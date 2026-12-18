@@ -1,0 +1,102 @@
+# Foobar Enhancements: keeps YouTube playback working.
+# Makes sure yt-dlp and Deno are there, current, and that yt-dlp knows about both
+# JavaScript engines (Deno, and the QuickJS that comes with foo_youtube).
+# Args: profileDir mode(auto|manual) qjsPath(or none) resultFile
+param($profileDir, $mode, $qjs, $result)
+$ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ua = @{ 'User-Agent' = 'FooEnhancements' }
+$lines = New-Object System.Collections.Generic.List[string]
+function Note($status, $name, $detail) { $lines.Add("$status|$name|$detail") }
+
+$tools = Join-Path $profileDir 'foo_enhancements-tools'
+New-Item -ItemType Directory -Force $tools | Out-Null
+$stamp = Join-Path $tools 'last-update.txt'
+$weekly = ($mode -eq 'manual') -or -not (Test-Path $stamp) -or (((Get-Date) - (Get-Item $stamp).LastWriteTime).TotalDays -gt 6)
+$tmp = Join-Path $env:TEMP ('fooenh-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $tmp | Out-Null
+
+try {
+	# --- yt-dlp: foo_youtube keeps it in profile\foo_youtube\managed\<id>\youtube-dl.exe
+	$managedRoot = Join-Path $profileDir 'foo_youtube\managed'
+	$dirs = @(Get-ChildItem $managedRoot -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'youtube-dl.exe') })
+	if ($dirs.Count -eq 0) {
+		$d = Join-Path $managedRoot 'ECE48F4B-AD0F-4AF8-A601-54701C63DC9E'
+		New-Item -ItemType Directory -Force $d | Out-Null
+		try {
+			Invoke-WebRequest 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' -OutFile (Join-Path $d 'youtube-dl.exe') -UseBasicParsing -Headers $ua
+			Note OK 'yt-dlp' 'was missing, downloaded it'
+		} catch { Note FAIL 'yt-dlp' "missing and couldn't download: $($_.Exception.Message)" }
+		$dirs = @(Get-Item $d)
+	}
+
+	# --- Deno: a spare copy lives in foo_enhancements-tools, so it survives foo_youtube replacing its folder
+	$deno = Join-Path $tools 'deno.exe'
+	if (-not (Test-Path $deno)) {
+		$found = $dirs | ForEach-Object { Join-Path $_.FullName 'deno.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+		if ($found) { Copy-Item $found $deno }
+		else {
+			try {
+				$z = Join-Path $tmp 'deno.zip'
+				Invoke-WebRequest 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip' -OutFile $z -UseBasicParsing -Headers $ua
+				Expand-Archive $z (Join-Path $tmp 'deno') -Force
+				Copy-Item (Join-Path $tmp 'deno\deno.exe') $deno
+				Note OK 'Deno' 'was missing, downloaded it'
+			} catch { Note WARN 'Deno' "couldn't download it, QuickJS will be used instead" }
+		}
+	}
+	if ($weekly -and (Test-Path $deno)) {
+		$before = (& $deno --version 2>$null | Select-Object -First 1)
+		& $deno upgrade --quiet 2>&1 | Out-Null
+		$after = (& $deno --version 2>$null | Select-Object -First 1)
+		if ($before -ne $after) { Note OK 'Deno' "updated to $after" }
+	}
+
+	foreach ($d in $dirs) {
+		$exe = Join-Path $d.FullName 'youtube-dl.exe'
+		# Put Deno next to yt-dlp (where yt-dlp looks), refreshing it if the spare copy is newer.
+		if (Test-Path $deno) {
+			$target = Join-Path $d.FullName 'deno.exe'
+			if (-not (Test-Path $target) -or (Get-Item $target).Length -ne (Get-Item $deno).Length) {
+				try { Copy-Item $deno $target -Force; if ($mode -eq 'manual') { Note OK 'Deno' 'put back next to yt-dlp' } } catch {}
+			}
+		}
+		# Portable config next to yt-dlp: try Deno, then foo_youtube's QuickJS.
+		$conf = @('--js-runtimes deno')
+		if ($qjs -ne 'none' -and (Test-Path $qjs)) { $conf += "--js-runtimes `"quickjs:$qjs`"" }
+		Set-Content (Join-Path $d.FullName 'yt-dlp.conf') ($conf -join "`r`n") -Encoding ascii
+		# Keep yt-dlp current; YouTube changes often and old versions break.
+		if ($weekly) {
+			$before = (& $exe --version 2>$null)
+			& $exe -U 2>&1 | Out-Null
+			$after = (& $exe --version 2>$null)
+			if ($before -ne $after) { Note OK 'yt-dlp' "updated from $before to $after" }
+			elseif ($mode -eq 'manual') { Note OK 'yt-dlp' "up to date ($after)" }
+		}
+	}
+	if ($weekly) { Set-Content $stamp (Get-Date -Format s) }
+
+	# --- Manual check: actually try YouTube, no cookies.
+	if ($mode -eq 'manual' -and $dirs.Count) {
+		$exe = Join-Path $dirs[0].FullName 'youtube-dl.exe'
+		$rt = (& $exe -v --simulate --no-warnings 'ytsearch1:test' 2>&1 | Select-String 'JS runtimes:' | Select-Object -First 1)
+		if ($rt) { Note OK 'JavaScript' (($rt.ToString() -replace '.*JS runtimes:\s*', '')) }
+		function Try-Yt($name, [string[]]$a) {
+			$o = & $exe --no-warnings @a 2>&1 | Out-String
+			if ($LASTEXITCODE -eq 0 -and $o.Trim()) { Note OK $name (($o.Trim() -split "`n")[0].Trim()) }
+			else { Note FAIL $name (($o -split "`n" | Where-Object { $_ -match 'ERROR' } | Select-Object -First 1) -replace '^.*ERROR:\s*', '') }
+		}
+		Try-Yt 'Video' @('-f', 'ba', '--simulate', '--print', 'title', 'https://www.youtube.com/watch?v=jNQXAC9IVRw')
+		Try-Yt 'Search' @('--flat-playlist', '-I', '1', '--print', 'title', 'ytsearch1:audiobook')
+		Try-Yt 'Channel' @('--flat-playlist', '-I', '1', '--print', 'title', 'https://www.youtube.com/@YouTube/videos')
+		$pl = (& $exe --no-warnings --flat-playlist -I 1 --print url 'https://www.youtube.com/@LofiGirl/playlists' 2>$null | Select-Object -First 1)
+		if ($pl) { Try-Yt 'Playlist' @('--flat-playlist', '-I', '1', '--print', 'title', $pl) } else { Note FAIL 'Playlist' "couldn't list a channel's playlists" }
+		Try-Yt 'Live stream' @('-f', 'ba', '--simulate', '--print', 'title', 'https://www.youtube.com/@LofiGirl/live')
+	}
+}
+catch { Note FAIL 'Maintenance' $_.Exception.Message }
+finally {
+	Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+	if ($result) { Set-Content $result ($lines -join "`r`n") -Encoding utf8 }
+}

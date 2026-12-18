@@ -27,7 +27,7 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <li><a href="#controls">Player controls window (Custom)</a></li>
 <li><a href="#speed">Speed and sleep timer (Custom)</a></li>
 <li><a href="#subs">Subtitles (Custom)</a></li>
-<li><a href="#updates">Updates (Custom)</a></li>
+<li><a href="#updates">Updates, and keeping YouTube working (Custom)</a></li>
 <li><a href="#global">Global shortcuts (Custom)</a></li>
 <li><a href="#speech">Screen reader speech (Custom)</a></li>
 <li><a href="#keys">All keyboard shortcuts</a></li>
@@ -140,7 +140,7 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <li>Seek slider: the arrow keys move 5 seconds, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> 30 seconds, <kbd>Home</kbd> and <kbd>End</kbd> go to the start and end</li>
 <li>Previous, Rewind (10 seconds), Play/Pause, Stop, Fast forward (10 seconds), Next</li>
 <li>Playback speed</li>
-<li>Sleep timer</li>
+<li>Sleep timer, Check for updates</li>
 <li>Add bookmark, Jump to, Save playlist copy</li>
 <li>Subtitles button, then the current subtitle line</li>
 </ol>
@@ -181,8 +181,22 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <p>The same commands are in Playback, Enhancements.</p>
 <p class="note">Subtitles built into video files (inside an .mkv or .mp4) and YouTube's own captions can't be read yet. Save them as an .srt file next to the track instead.</p>
 
-<h2 id="updates">Updates (Custom)</h2>
-<p>Once a day, FooEnhancements checks its GitHub page for a new version. If there is one, it tells you what's new and asks whether to install it. Say yes, and foobar2000 asks to confirm, then restarts with the new version. You can also check yourself with Playback, Enhancements, Check for updates, or turn automatic checks off there.</p>
+<h2 id="updates">Updates, and keeping YouTube working (Custom)</h2>
+<p>YouTube changes often, so this version looks after itself:</p>
+<ul>
+<li><strong>Every time foobar2000 starts:</strong> it quietly makes sure yt-dlp and Deno are in place, putting them back if anything removed them. YouTube needs both.</li>
+<li><strong>Once a week:</strong> it updates yt-dlp and Deno.</li>
+<li><strong>Once a day:</strong> it checks for new versions of FooEnhancements and foo_youtube. If there are any, it lists them and asks whether to install them. foobar2000 then asks to confirm and restarts.</li>
+</ul>
+<h3>Checking by hand</h3>
+<p>Press <kbd>Ctrl+Shift+U</kbd>, or the <strong>Check for updates</strong> button in the Player controls window, or use Playback, Enhancements, Check for updates and test YouTube. It takes up to a minute. It:</p>
+<ol>
+<li>checks for new versions and offers to install them,</li>
+<li>updates yt-dlp and Deno,</li>
+<li>tests YouTube: a video, a search, a channel, a playlist and a live stream.</li>
+</ol>
+<p>Then it tells you the result. Anything that failed is marked "Problem", and the details are also in View, Console.</p>
+<p>No cookies or YouTube account are needed. yt-dlp has two JavaScript engines to work with, Deno and the QuickJS that comes with foo_youtube, so if one breaks the other takes over.</p>
 
 <h2 id="global">Global shortcuts (Custom)</h2>
 <p>These work from any program while foobar2000 is running, even when it's minimised, and each one speaks the result.</p>
@@ -211,6 +225,7 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <tr><td><kbd>Ctrl+T</kbd></td><td>Speak where you are</td></tr>
 <tr><td><kbd>Ctrl+Shift+P</kbd></td><td>Player controls window</td></tr>
 <tr><td><kbd>Ctrl+Shift+S</kbd></td><td>Save a protected copy of the playlist</td></tr>
+<tr><td><kbd>Ctrl+Shift+U</kbd></td><td>Check for updates and test YouTube</td></tr>
 <tr><td><kbd>Ctrl+Shift+Period</kbd></td><td>Faster</td></tr>
 <tr><td><kbd>Ctrl+Shift+Comma</kbd></td><td>Slower</td></tr>
 <tr><td><kbd>Ctrl+Shift+Slash</kbd></td><td>Normal speed</td></tr>

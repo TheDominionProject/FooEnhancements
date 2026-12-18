@@ -49,6 +49,7 @@ BEGIN
     LTEXT           "Playback speed:",IDC_SPEED_LABEL,4,78,60,9
     COMBOBOX        IDC_SPEED,66,76,70,120,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     PUSHBUTTON      "Sleep timer: off",IDC_SLEEP,140,76,100,14
+    PUSHBUTTON      "Check for updates",IDC_UPDATES,244,76,112,14
     PUSHBUTTON      "Add bookmark",IDC_ADDBM,4,94,70,14
     PUSHBUTTON      "Jump to...",IDC_JUMPDLG,78,94,70,14
     PUSHBUTTON      "Save playlist copy...",IDC_SAVEPL,152,94,88,14
@@ -75,6 +76,7 @@ BEGIN
     LTEXT           "Playback speed:",IDC_SPEED_LABEL,4,78,60,9
     COMBOBOX        IDC_SPEED,66,76,70,120,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     PUSHBUTTON      "Sleep timer: off",IDC_SLEEP,140,76,100,14
+    PUSHBUTTON      "Check for updates",IDC_UPDATES,244,76,112,14
     PUSHBUTTON      "Add bookmark",IDC_ADDBM,4,94,70,14
     PUSHBUTTON      "Jump to...",IDC_JUMPDLG,78,94,70,14
     PUSHBUTTON      "Save playlist copy...",IDC_SAVEPL,152,94,88,14
@@ -84,3 +86,4 @@ BEGIN
 END
 
 IDR_MIGRATE RCDATA "migrate.ps1"
+IDR_MAINTAIN RCDATA "maintain.ps1"

@@ -19,6 +19,7 @@
 #include <ctime>
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "comdlg32.lib")
+#pragma comment(lib, "version.lib")
 #include <type_traits>
 
 #pragma comment(lib, "comctl32.lib")
@@ -26,7 +27,7 @@
 #pragma comment(lib, "ole32.lib")
 
 #define COMPONENT_NAME "Foobar Enhancements"
-#define COMPONENT_VERSION "1.1.0"
+#define COMPONENT_VERSION "1.2.0"
 #define UPDATE_REPO "TheDominionProject/FooEnhancements"
 
 DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
@@ -41,6 +42,7 @@ DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
 	"Ctrl+T  speak current time\n"
 	"Ctrl+Shift+P  player controls window\n"
 	"Ctrl+Shift+S  save a copy of the current playlist\n"
+	"Ctrl+Shift+U  check for updates and test YouTube\n"
 	"Ctrl+Shift+Period / Comma / Slash  faster / slower / normal speed\n");
 
 VALIDATE_COMPONENT_FILENAME("foo_enhancements.dll");
@@ -923,6 +925,7 @@ void subtitleMenu(HWND owner, HWND button) {
 	}
 }
 
+void checkForUpdates(bool manual);
 void doLater(std::function<void()> f) { fb2k::inMainThread(f); }
 
 INT_PTR CALLBACK PanelProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -966,6 +969,7 @@ INT_PTR CALLBACK PanelProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
 		case IDC_ADDBM: setQuickBookmark(); break;
 		case IDC_JUMPDLG: doLater(showJumpDialog); break;
 		case IDC_SAVEPL: doLater(savePlaylistCopy); break;
+		case IDC_UPDATES: doLater([] { checkForUpdates(true); }); break;
 		case IDC_SUBS: { HWND b = GetDlgItem(wnd, IDC_SUBS); doLater([wnd, b] { if (IsWindow(wnd)) subtitleMenu(wnd, b); }); break; }
 		case IDC_SPEED:
 			if (HIWORD(wp) == CBN_SELCHANGE) {
@@ -1086,7 +1090,7 @@ public:
 			"Set quick bookmark", "Add custom bookmark...", "Jump to...", "Jump to quick bookmark",
 			"Speak current time", "Player controls window", "Save copy of current playlist...",
 			"Sleep timer...", "Faster", "Slower", "Normal speed",
-			"Use built-in shortcuts", "Announce to screen reader", "Protect current playlist", "Use global shortcuts", "Transfer from installed foobar2000...", "Load subtitle file...", "Subtitles on or off", "Check for updates", "Check for updates automatically" };
+			"Use built-in shortcuts", "Announce to screen reader", "Protect current playlist", "Use global shortcuts", "Transfer from installed foobar2000...", "Load subtitle file...", "Subtitles on or off", "Check for updates and test YouTube", "Check for updates automatically" };
 		out = names[i];
 	}
 	bool get_description(t_uint32 i, pfc::string_base& out) override {
@@ -1107,7 +1111,7 @@ public:
 			"Copies playlists, bookmarks and settings from an installed foobar2000 into this portable copy and registers it as a player.",
 			"Loads an .srt, .vtt or .lrc file for the playing track.",
 			"Turns subtitles off, or on using the track's own subtitle file or synced lyrics.",
-			"Looks for a newer version of Foobar Enhancements on GitHub.",
+			"Checks for new versions of Foobar Enhancements and foo_youtube, updates yt-dlp and Deno, and tests YouTube playback (Ctrl+Shift+U).",
 			"Checks GitHub for a new version once a day." };
 		out = d[i]; return true;
 	}
@@ -1144,6 +1148,7 @@ public:
 					case 'T': if (!shift) cmd = cmd_speak; break;
 					case 'P': if (shift) cmd = cmd_panel; break;
 					case 'S': if (shift) cmd = cmd_saveplaylist; break;
+					case 'U': if (shift) cmd = cmd_update; break;
 					case VK_OEM_PERIOD: if (shift) cmd = cmd_faster; break;
 					case VK_OEM_COMMA: if (shift) cmd = cmd_slower; break;
 					case VK_OEM_2: if (shift) cmd = cmd_normal; break;
@@ -1365,34 +1370,138 @@ std::vector<int> versionParts(std::string v) {
 }
 
 std::atomic<bool> g_updateBusy{ false };
+cfg_string cfg_skipFy(mkguid(L"{6e2d9b41-8a3c-4f57-b1e0-7c4a2d9f5b38}"), "");
+
+// foo_youtube: where it is loaded from, and its version.
+std::wstring fooYoutubeDir() {
+	HMODULE m = GetModuleHandleW(L"foo_youtube.dll"); if (!m) return L"";
+	wchar_t p[MAX_PATH]; GetModuleFileNameW(m, p, MAX_PATH);
+	std::wstring s = p; return s.substr(0, s.find_last_of(L"\\/"));
+}
+std::string fooYoutubeVersion() {
+	std::wstring d = fooYoutubeDir(); if (d.empty()) return "";
+	std::wstring f = d + L"\\foo_youtube.dll"; DWORD h = 0, n = GetFileVersionInfoSizeW(f.c_str(), &h);
+	if (!n) return ""; std::vector<BYTE> buf(n);
+	if (!GetFileVersionInfoW(f.c_str(), 0, n, buf.data())) return "";
+	VS_FIXEDFILEINFO* fi = nullptr; UINT len = 0;
+	if (!VerQueryValueW(buf.data(), L"\\", (void**)&fi, &len) || !fi) return "";
+	char v[64]; sprintf_s(v, "%u.%u.%u", HIWORD(fi->dwFileVersionMS), LOWORD(fi->dwFileVersionMS), HIWORD(fi->dwFileVersionLS));
+	return v;
+}
+
+// Runs maintain.ps1 (embedded) and returns its result lines. Blocks; call from a worker thread.
+std::vector<std::string> runMaintenance(bool manual) {
+	std::vector<std::string> out;
+	HMODULE mod = core_api::get_my_instance();
+	HRSRC rs = FindResourceW(mod, MAKEINTRESOURCEW(IDR_MAINTAIN), (LPCWSTR)RT_RCDATA); if (!rs) return out;
+	const void* data = LockResource(LoadResource(mod, rs)); DWORD size = SizeofResource(mod, rs);
+	wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
+	std::wstring script = std::wstring(tmp) + L"foo_enhancements_maintain.ps1";
+	std::wstring result = std::wstring(tmp) + L"foo_enhancements_maintain_" + std::to_wstring(GetTickCount64()) + L".txt";
+	HANDLE h = CreateFileW(script.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+	if (h == INVALID_HANDLE_VALUE) return out;
+	DWORD wr; WriteFile(h, data, size, &wr, nullptr); CloseHandle(h);
+	std::wstring qjs = fooYoutubeDir(); qjs = qjs.empty() ? L"none" : qjs + L"\\quickjs\\qjs.exe";
+	std::wstring args = L"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + script + L"\" \"" + profileDir() + L"\" " +
+		(manual ? L"manual" : L"auto") + L" \"" + qjs + L"\" \"" + result + L"\"";
+	SHELLEXECUTEINFOW se = { sizeof(se) }; se.fMask = SEE_MASK_NOCLOSEPROCESS; se.lpFile = L"powershell.exe";
+	se.lpParameters = args.c_str(); se.nShow = SW_HIDE;
+	if (!ShellExecuteExW(&se) || !se.hProcess) return out;
+	WaitForSingleObject(se.hProcess, 10 * 60 * 1000); CloseHandle(se.hProcess);
+	std::wstring text; if (subs::readFile(result, text)) for (auto& l : subs::lines(text)) if (!l.empty()) out.push_back(std::string(U(l.c_str()).c_str()));
+	DeleteFileW(result.c_str());
+	return out;
+}
+
+void startMaintenanceQuietly() {
+	std::thread([] {
+		auto r = runMaintenance(false);
+		for (auto& l : r) FB2K_console_formatter() << "Foobar Enhancements: " << l.c_str();
+	}).detach();
+}
+
+struct UpdateItem { std::string name, have, latest, url; };
 
 void checkForUpdates(bool manual) {
-	if (g_updateBusy.exchange(true)) return;
-	if (manual) speak("Checking for updates");
+	if (g_updateBusy.exchange(true)) { if (manual) speak("Already checking"); return; }
+	if (manual) speak("Checking for updates. This can take a minute.");
 	cfg_lastUpdateCheck = (int64_t)time(nullptr);
 	std::thread([manual] {
-		std::string j; bool ok = httpGet(L"https://api.github.com/repos/" TEXT(UPDATE_REPO) L"/releases/latest", j);
-		std::string tag = ok ? jsonString(j, "tag_name") : "", url, notes = ok ? jsonString(j, "body") : "";
-		for (size_t pos = 0; ok;) { size_t at; std::string u = jsonString(j, "browser_download_url", pos, &at); if (u.empty()) break; if (u.size() > 15 && u.compare(u.size() - 15, 15, ".fb2k-component") == 0) { url = u; break; } pos = at + 1; }
+		std::vector<UpdateItem> items; std::string notes; bool online = false;
+		// FooEnhancements, from GitHub releases.
+		std::string j;
+		if (httpGet(L"https://api.github.com/repos/" TEXT(UPDATE_REPO) L"/releases/latest", j)) {
+			online = true;
+			std::string tag = jsonString(j, "tag_name"), url; notes = jsonString(j, "body");
+			for (size_t pos = 0;;) { size_t at; std::string u = jsonString(j, "browser_download_url", pos, &at); if (u.empty()) break; if (u.size() > 15 && u.compare(u.size() - 15, 15, ".fb2k-component") == 0) { url = u; break; } pos = at + 1; }
+			if (!tag.empty() && !url.empty() && versionParts(tag) > versionParts(COMPONENT_VERSION)) items.push_back({ "Foobar Enhancements", COMPONENT_VERSION, tag, url });
+		}
+		// foo_youtube, from its author's site.
+		std::string have = fooYoutubeVersion(), page;
+		if (!have.empty() && httpGet(L"https://fy.3dyd.com/download/", page)) {
+			online = true;
+			size_t a = page.find("foo_youtube_");
+			while (a != std::string::npos) {
+				size_t e = page.find(".fb2k-component", a);
+				if (e != std::string::npos && e - a < 40) {
+					std::string ver = page.substr(a + 12, e - a - 12);
+					if (versionParts(ver) > versionParts(have) && (manual || ver != cfg_skipFy.get().c_str()))
+						items.push_back({ "foo_youtube", have, ver, "https://fy.3dyd.com/download/foo_youtube_" + ver + ".fb2k-component" });
+					break;
+				}
+				a = page.find("foo_youtube_", a + 1);
+			}
+		}
+		// yt-dlp and Deno: repaired and updated by the maintenance script; tested when checking by hand.
+		std::vector<std::string> health = manual ? runMaintenance(true) : std::vector<std::string>();
+
 		fb2k::inMainThread([=] {
 			g_updateBusy = false;
-			if (!ok || tag.empty()) { if (manual) speak("Couldn't check for updates. Are you online?"); return; }
-			if (versionParts(tag) <= versionParts(COMPONENT_VERSION)) { if (manual) { pfc::string8 m; m << "You're up to date, version " << COMPONENT_VERSION; speak(m); } return; }
-			if (url.empty()) { if (manual) speak("An update exists but has no download yet"); return; }
-			pfc::string8 msg; msg << "Foobar Enhancements " << tag.c_str() << " is available. You have version " << COMPONENT_VERSION << ".\n\n";
-			if (!notes.empty()) { std::string n = notes.substr(0, 1200); for (size_t i; (i = n.find("\\r")) != std::string::npos;) n.erase(i, 2); msg << "What's new:\n" << n.c_str() << "\n\n"; }
-			msg << "Download and install it now? foobar2000 will ask to confirm and then restart.";
-			speak("Update available");
-			if (MessageBoxW(core_api::get_main_window(), W(msg).c_str(), L"Foobar Enhancements update", MB_YESNO | MB_ICONINFORMATION) != IDYES) return;
-			speak("Downloading update");
-			std::thread([url, tag] {
+			pfc::string8 report; int fails = 0;
+			for (auto& l : health) {
+				pfc::list_t<pfc::string8> f; pfc::splitStringSimple_toList(f, '|', l.c_str());
+				if (f.get_count() < 3) continue;
+				bool bad = strcmp(f[0], "FAIL") == 0; if (bad) ++fails;
+				report << (bad ? "Problem: " : "") << f[1] << ": " << f[2] << "\n";
+				FB2K_console_formatter() << "Foobar Enhancements: " << l.c_str();
+			}
+			if (!online && manual) { speak("Couldn't check for updates. Are you online?"); }
+			if (items.empty()) {
+				if (manual) {
+					pfc::string8 m; m << "Everything is up to date. Foobar Enhancements " << COMPONENT_VERSION;
+					if (!have.empty()) m << ", foo_youtube " << have.c_str();
+					m << ".\n\nYouTube check:\n" << (report.is_empty() ? "No results.\n" : report.c_str());
+					speak(fails ? "Up to date, but the YouTube check found a problem" : "Everything is up to date and YouTube works");
+					MessageBoxW(core_api::get_main_window(), W(m).c_str(), L"Foobar Enhancements", MB_OK | (fails ? MB_ICONWARNING : MB_ICONINFORMATION));
+				}
+				return;
+			}
+			pfc::string8 msg; msg << "Updates are available:\n\n";
+			for (auto& it : items) msg << it.name.c_str() << ": " << it.latest.c_str() << " (you have " << it.have.c_str() << ")\n";
+			if (!notes.empty() && items[0].name == "Foobar Enhancements") {
+				std::string n = notes.substr(0, 900); for (size_t i; (i = n.find("\\r")) != std::string::npos;) n.erase(i, 2);
+				for (size_t i; (i = n.find("\\n")) != std::string::npos;) n.replace(i, 2, "\n");
+				msg << "\nWhat's new in Foobar Enhancements:\n" << n.c_str() << "\n";
+			}
+			if (!report.is_empty()) msg << "\nYouTube check:\n" << report;
+			msg << "\nDownload and install now? foobar2000 will ask to confirm and then restart.";
+			speak("Updates available");
+			if (MessageBoxW(core_api::get_main_window(), W(msg).c_str(), L"Foobar Enhancements updates", MB_YESNO | MB_ICONINFORMATION) != IDYES) {
+				for (auto& it : items) if (it.name == "foo_youtube") cfg_skipFy = it.latest.c_str();
+				return;
+			}
+			speak("Downloading updates");
+			std::thread([items] {
 				wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
-				std::wstring file = std::wstring(tmp) + L"foo_enhancements-" + W(tag.c_str()) + L".fb2k-component";
-				std::string body; bool got = httpGet(W(url.c_str()), body, file);
-				fb2k::inMainThread([got, file] {
-					if (!got) { speak("The download failed. Try again later."); return; }
+				std::wstring args; bool ok = true;
+				for (auto& it : items) {
+					std::wstring file = std::wstring(tmp) + W(it.url.substr(it.url.find_last_of('/') + 1).c_str());
+					std::string body; if (!httpGet(W(it.url.c_str()), body, file)) { ok = false; break; }
+					args += L"\"" + file + L"\" ";
+				}
+				fb2k::inMainThread([ok, args] {
+					if (!ok) { speak("A download failed. Try again later."); return; }
 					wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
-					std::wstring args = L"\"" + file + L"\"";
 					ShellExecuteW(nullptr, L"open", exe, args.c_str(), nullptr, SW_SHOWNORMAL);
 				});
 			}).detach();
@@ -1414,6 +1523,7 @@ public:
 		SetTimer(nullptr, 0, 2500, [](HWND, UINT, UINT_PTR id, DWORD) { KillTimer(nullptr, id); offerMigration(false); });
 		SetTimer(nullptr, 0, 15000, [](HWND, UINT, UINT_PTR id, DWORD) {
 			KillTimer(nullptr, id);
+			startMaintenanceQuietly();
 			if (cfg_autoUpdate.get() && (int64_t)time(nullptr) - cfg_lastUpdateCheck.get() > 20 * 3600) checkForUpdates(false);
 		});
 		m_subTimer = SetTimer(nullptr, 0, 120, SubTick);

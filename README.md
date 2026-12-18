@@ -41,7 +41,7 @@ The first time the portable version starts, it notices an installed foobar2000 a
   - `Ctrl+Alt+Up` and `Down` change the volume.
   - `Ctrl+Alt+Left` and `Right` move 5 seconds; add `Shift` for 30 seconds.
   - `Win+Shift+Y` opens YouTube search.
-- **Updates:** checks this page once a day and offers to install new versions.
+- **Updates, and YouTube that keeps working:** once a day it checks for new versions of FooEnhancements and foo_youtube. Every time foobar2000 starts, it makes sure yt-dlp and Deno are in place, and once a week it updates them. Check by hand at any time with `Ctrl+Shift+U` or the **Check for updates** button in the controls window. That also tests a YouTube video, search, channel, playlist and live stream, and tells you the result. No cookies or account needed.
 
 Everything is also in foobar2000's **Playback → Enhancements** menu. You'll find the full guide in [Guide.html](Guide.html), which is copied into the portable folder too.
 

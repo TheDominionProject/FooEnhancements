@@ -40,3 +40,5 @@
 #define IDC_SUBS            1217
 #define IDC_SUBTEXT         1218
 #define IDC_SUB_LABEL       1219
+#define IDR_MAINTAIN        202
+#define IDC_UPDATES         1220
