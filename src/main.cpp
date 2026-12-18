@@ -1,4 +1,4 @@
-﻿// Foobar Enhancements - accessibility-minded playback helpers for foobar2000.
+// Foobar Enhancements - accessibility-minded playback helpers for foobar2000.
 // Bookmarks, jump-to, playlist snapshots, player controls panel, sleep timer,
 // playback speed, and screen reader announcements.
 
@@ -29,7 +29,7 @@
 #pragma comment(lib, "ole32.lib")
 
 #define COMPONENT_NAME "Foobar Enhancements"
-#define COMPONENT_VERSION "1.4.1"
+#define COMPONENT_VERSION "1.4.3"
 #define UPDATE_REPO "TheDominionProject/FooEnhancements"
 
 DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
@@ -1635,10 +1635,52 @@ std::vector<std::string> runMaintenance(bool manual) {
 	return out;
 }
 
+// True when YouTube support still has to be downloaded (first start, or something removed it).
+bool youtubeNeedsSetup() {
+	if (fooYoutubeDir().empty()) return false;
+	std::wstring root = profileDir() + L"\\foo_youtube\\managed\\";
+	WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW((root + L"*").c_str(), &fd);
+	if (h == INVALID_HANDLE_VALUE) return true;
+	bool ready = false;
+	do {
+		if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
+		std::wstring d = root + fd.cFileName + L"\\";
+		if (GetFileAttributesW((d + L"yt-dlp.exe").c_str()) != INVALID_FILE_ATTRIBUTES &&
+			GetFileAttributesW((d + L"deno.exe").c_str()) != INVALID_FILE_ATTRIBUTES &&
+			GetFileAttributesW((d + L"yt-dlp-plugins\\fooenh\\yt_dlp_plugins\\extractor\\fooenh_youtube.py").c_str()) != INVALID_FILE_ATTRIBUTES) ready = true;
+	} while (FindNextFileW(h, &fd));
+	FindClose(h);
+	return !ready;
+}
+
+const wchar_t* kSetupTitle = L"Foobar Enhancements: setting up YouTube";
+
 void startMaintenanceQuietly() {
-	std::thread([] {
+	bool setup = youtubeNeedsSetup();
+	if (setup) {
+		speak("Setting up YouTube support. This can take a minute or two. YouTube won't play until it's done.");
+		std::thread([] {
+			MessageBoxW(nullptr, L"Setting up YouTube support: downloading yt-dlp and Deno, which YouTube playback needs.\n\n"
+				L"This can take a minute or two, depending on your connection. YouTube won't play until it's done.\n"
+				L"This window closes by itself when it's finished. You can keep using foobar2000 meanwhile.",
+				kSetupTitle, MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
+		}).detach();
+	}
+	std::thread([setup] {
 		auto r = runMaintenance(false);
 		for (auto& l : r) FB2K_console_formatter() << "Foobar Enhancements: " << l.c_str();
+		if (!setup) return;
+		bool failed = false; for (auto& l : r) if (l.rfind("FAIL", 0) == 0) failed = true;
+		failed = failed || youtubeNeedsSetup();
+		if (HWND box = FindWindowW(L"#32770", kSetupTitle)) PostMessageW(box, WM_CLOSE, 0, 0);
+		fb2k::inMainThread([failed] {
+			if (failed) {
+				speak("YouTube setup didn't finish");
+				MessageBoxW(core_api::get_main_window(), L"YouTube setup didn't finish, probably because the download failed.\n\n"
+					L"Check your internet connection, then press Ctrl+Shift+U to try again. Details are in View, Console.",
+					L"Foobar Enhancements", MB_OK | MB_ICONWARNING);
+			} else speak("YouTube is ready");
+		});
 	}).detach();
 }
 
