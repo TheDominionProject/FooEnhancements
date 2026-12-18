@@ -47,7 +47,7 @@ function Install-FooEnhPlugin($dir) {
 	$p = Join-Path $dir 'yt-dlp-plugins\fooenh\yt_dlp_plugins\extractor'
 	New-Item -ItemType Directory -Force $p | Out-Null
 	$f = Join-Path $p 'fooenh_youtube.py'
-	if (-not (Test-Path $f) -or (Get-Content $f -Raw) -ne $fooenhPlugin) { Set-Content $f $fooenhPlugin -Encoding ascii; return $true }
+	if (-not (Test-Path $f) -or ((Get-Content $f -Raw) -replace '\s+', ' ').Trim() -ne ($fooenhPlugin -replace '\s+', ' ').Trim()) { Set-Content $f $fooenhPlugin -Encoding ascii; return $true }
 	return $false
 }
 
@@ -65,14 +65,14 @@ try {
 	# foo_youtube 3.10+ looks for yt-dlp.exe; older ones for youtube-dl.exe. Make sure the new name is there.
 	foreach ($d in $dirs) {
 		$new = Join-Path $d.FullName 'yt-dlp.exe'; $old = Join-Path $d.FullName 'youtube-dl.exe'
-		if (-not (Test-Path $new) -and (Test-Path $old)) { try { Copy-Item $old $new; Note OK 'yt-dlp' 'renamed for the new foo_youtube' } catch { Note FAIL 'yt-dlp' "couldn't copy to yt-dlp.exe: $($_.Exception.Message)" } }
+		if (-not (Test-Path $new) -and (Test-Path $old)) { try { Copy-Item $old $new; Note OK 'yt-dlp' 'set up for the new foo_youtube' } catch { Note FAIL 'yt-dlp' "couldn't copy to yt-dlp.exe: $($_.Exception.Message)" } }
 	}
 	if ($dirs.Count -eq 0) {
 		$d = Join-Path $managedRoot 'ECE48F4B-AD0F-4AF8-A601-54701C63DC9E'
 		New-Item -ItemType Directory -Force $d | Out-Null
 		try {
 			Invoke-WebRequest 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' -OutFile (Join-Path $d 'yt-dlp.exe') -UseBasicParsing -Headers $ua
-			Note OK 'yt-dlp' 'was missing, downloaded it'
+			Note OK 'yt-dlp' 'was missing, so it was downloaded'
 		} catch { Note FAIL 'yt-dlp' "missing and couldn't download: $($_.Exception.Message)" }
 		$dirs = @(Get-Item $d)
 	}
@@ -88,7 +88,7 @@ try {
 				Invoke-WebRequest 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip' -OutFile $z -UseBasicParsing -Headers $ua
 				Expand-Archive $z (Join-Path $tmp 'deno') -Force
 				Copy-Item (Join-Path $tmp 'deno\deno.exe') $deno
-				Note OK 'Deno' 'was missing, downloaded it'
+				Note OK 'Deno' 'was missing, so it was downloaded'
 			} catch { Note WARN 'Deno' "couldn't download it, QuickJS will be used instead" }
 		}
 	}
@@ -105,10 +105,10 @@ try {
 		if (Test-Path $deno) {
 			$target = Join-Path $d.FullName 'deno.exe'
 			if (-not (Test-Path $target) -or (Get-Item $target).Length -ne (Get-Item $deno).Length) {
-				try { Copy-Item $deno $target -Force; if ($mode -eq 'manual') { Note OK 'Deno' 'put back next to yt-dlp' } } catch {}
+				try { Copy-Item $deno $target -Force; if ($mode -eq 'manual') { Note OK 'Deno' 'put back where yt-dlp can find it' } } catch {}
 			}
 		}
-		if (Install-FooEnhPlugin $d.FullName) { Note OK 'yt-dlp' 'installed the playback fix plugin' }
+		if (Install-FooEnhPlugin $d.FullName) { Note OK 'yt-dlp' 'installed the fix that lets YouTube songs play in foo_youtube' }
 		# Portable config next to yt-dlp: try Deno, then foo_youtube's QuickJS.
 		$conf = @('--js-runtimes deno')
 		if ($qjs -ne 'none' -and (Test-Path $qjs)) { $conf += "--js-runtimes `"quickjs:$qjs`"" }

@@ -40,7 +40,7 @@ function Install-FooEnhPlugin($dir) {
 	$p = Join-Path $dir 'yt-dlp-plugins\fooenh\yt_dlp_plugins\extractor'
 	New-Item -ItemType Directory -Force $p | Out-Null
 	$f = Join-Path $p 'fooenh_youtube.py'
-	if (-not (Test-Path $f) -or (Get-Content $f -Raw) -ne $fooenhPlugin) { Set-Content $f $fooenhPlugin -Encoding ascii; return $true }
+	if (-not (Test-Path $f) -or ((Get-Content $f -Raw) -replace '\s+', ' ').Trim() -ne ($fooenhPlugin -replace '\s+', ' ').Trim()) { Set-Content $f $fooenhPlugin -Encoding ascii; return $true }
 	return $false
 }
 

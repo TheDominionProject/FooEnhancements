@@ -29,7 +29,7 @@
 #pragma comment(lib, "ole32.lib")
 
 #define COMPONENT_NAME "Foobar Enhancements"
-#define COMPONENT_VERSION "1.4.3"
+#define COMPONENT_VERSION "1.4.4"
 #define UPDATE_REPO "TheDominionProject/FooEnhancements"
 
 DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
@@ -1668,11 +1668,29 @@ void startMaintenanceQuietly() {
 	}
 	std::thread([setup] {
 		auto r = runMaintenance(false);
-		for (auto& l : r) FB2K_console_formatter() << "Foobar Enhancements: " << l.c_str();
-		if (!setup) return;
-		bool failed = false; for (auto& l : r) if (l.rfind("FAIL", 0) == 0) failed = true;
-		failed = failed || youtubeNeedsSetup();
-		if (HWND box = FindWindowW(L"#32770", kSetupTitle)) PostMessageW(box, WM_CLOSE, 0, 0);
+		// Turn "OK|yt-dlp|updated ..." into readable lines.
+		pfc::string8 done, problems;
+		for (auto& l : r) {
+			pfc::list_t<pfc::string8> f; pfc::splitStringSimple_toList(f, '|', l.c_str());
+			if (f.get_count() < 3) continue;
+			pfc::string8 line; line << f[1] << ": " << f[2];
+			FB2K_console_formatter() << "Foobar Enhancements: " << line;
+			if (strcmp(f[0], "FAIL") == 0 || strcmp(f[0], "WARN") == 0) problems << "- " << line << "\n"; else done << "- " << line << "\n";
+		}
+		bool failed = !problems.is_empty() || (setup && youtubeNeedsSetup());
+		if (setup) if (HWND box = FindWindowW(L"#32770", kSetupTitle)) PostMessageW(box, WM_CLOSE, 0, 0);
+		if (!setup) {
+			if (done.is_empty() && problems.is_empty()) return; // nothing changed: stay quiet
+			fb2k::inMainThread([done, problems] {
+				pfc::string8 m; m << "Foobar Enhancements checked YouTube support when foobar2000 started.\n\n";
+				if (!done.is_empty()) m << "What it did:\n" << done << "\n";
+				if (!problems.is_empty()) m << "Problems:\n" << problems << "\nPress Ctrl+Shift+U to try again.\n";
+				speak(problems.is_empty() ? "YouTube support was updated. Details on screen." : "YouTube support had a problem. Details on screen.");
+				MessageBoxW(core_api::get_main_window(), W(m).c_str(), L"Foobar Enhancements: YouTube support",
+					MB_OK | (problems.is_empty() ? MB_ICONINFORMATION : MB_ICONWARNING));
+			});
+			return;
+		}
 		fb2k::inMainThread([failed] {
 			if (failed) {
 				speak("YouTube setup didn't finish");
