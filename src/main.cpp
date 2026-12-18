@@ -29,7 +29,7 @@
 #pragma comment(lib, "ole32.lib")
 
 #define COMPONENT_NAME "Foobar Enhancements"
-#define COMPONENT_VERSION "1.3.1"
+#define COMPONENT_VERSION "1.4.0"
 #define UPDATE_REPO "TheDominionProject/FooEnhancements"
 
 DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
@@ -45,6 +45,7 @@ DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
 	"Ctrl+Shift+P  player controls window\n"
 	"Ctrl+Shift+S  save a copy of the current playlist\n"
 	"Ctrl+Shift+U  check for updates and test YouTube\n"
+	"Ctrl+Y  open YouTube search (Win+Shift+Y from anywhere)\n"
 	"Ctrl+Shift+Period / Comma / Slash  faster / slower / normal speed\n");
 
 VALIDATE_COMPONENT_FILENAME("foo_enhancements.dll");
@@ -90,6 +91,7 @@ const GUID guid_cmd_base[] = {
 	mkguid(L"{a092991c-98b5-4d41-83af-30ed10d3072a}"),
 	mkguid(L"{bb15389f-c238-4472-9bb1-ef0fa693058b}"),
 	mkguid(L"{4b7d1e93-2a6c-4f08-9e5d-c1a8f3b62e70}"),
+	mkguid(L"{e5a1c7d2-9b3f-4a6e-8c40-71d2f9b3a5c8}"),
 };
 
 cfg_int cfg_speed_permille(guid_cfg_speed, 1000);
@@ -1144,6 +1146,7 @@ void subtitleMenu(HWND owner, HWND button) {
 }
 
 void checkForUpdates(bool manual);
+void openYoutubeSearch();
 void doLater(std::function<void()> f) { fb2k::inMainThread(f); }
 
 INT_PTR CALLBACK PanelProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -1267,7 +1270,7 @@ static service_factory_single_t<PanelElem> g_panelelem;
 
 enum {
 	cmd_quick, cmd_custom, cmd_jump, cmd_jumpquick, cmd_speak, cmd_panel, cmd_saveplaylist,
-	cmd_sleep, cmd_faster, cmd_slower, cmd_normal, cmd_keys, cmd_speakopt, cmd_protect, cmd_global, cmd_migrate, cmd_subload, cmd_subtoggle, cmd_update, cmd_autoupdate, cmd_sound, cmd_total
+	cmd_sleep, cmd_faster, cmd_slower, cmd_normal, cmd_keys, cmd_speakopt, cmd_protect, cmd_global, cmd_migrate, cmd_subload, cmd_subtoggle, cmd_update, cmd_autoupdate, cmd_sound, cmd_ytsearch, cmd_total
 };
 
 void applyGlobalHotkeys();
@@ -1293,6 +1296,7 @@ void runCommand(unsigned i) {
 	case cmd_subtoggle: if (!g_subCues.empty()) subsOff(true); else useTrackSubs(true); break;
 	case cmd_update: checkForUpdates(true); break;
 	case cmd_sound: showSoundDialog(); break;
+	case cmd_ytsearch: openYoutubeSearch(); break;
 	case cmd_autoupdate: cfg_autoUpdate = !cfg_autoUpdate.get(); speak(cfg_autoUpdate.get() ? "Automatic update checks on" : "Automatic update checks off"); break;
 	case cmd_global: cfg_global = !cfg_global.get(); applyGlobalHotkeys(); speak(cfg_global.get() ? "Global shortcuts on" : "Global shortcuts off"); break;
 	case cmd_speakopt: cfg_speak = !cfg_speak.get(); if (cfg_speak.get()) speak("Announcements on"); break;
@@ -1310,7 +1314,7 @@ public:
 			"Set quick bookmark", "Add custom bookmark...", "Jump to...", "Jump to quick bookmark",
 			"Speak current time", "Player controls window", "Save copy of current playlist...",
 			"Sleep timer...", "Faster", "Slower", "Normal speed",
-			"Use built-in shortcuts", "Announce to screen reader", "Protect current playlist", "Use global shortcuts", "Transfer from installed foobar2000...", "Load subtitle file...", "Subtitles on or off", "Check for updates and test YouTube", "Check for updates automatically", "Sound: surround and EQ..." };
+			"Use built-in shortcuts", "Announce to screen reader", "Protect current playlist", "Use global shortcuts", "Transfer from installed foobar2000...", "Load subtitle file...", "Subtitles on or off", "Check for updates and test YouTube", "Check for updates automatically", "Sound: surround and EQ...", "Open YouTube search" };
 		out = names[i];
 	}
 	bool get_description(t_uint32 i, pfc::string_base& out) override {
@@ -1333,7 +1337,8 @@ public:
 			"Turns subtitles off, or on using the track's own subtitle file or synced lyrics.",
 			"Checks for new versions of Foobar Enhancements and foo_youtube, updates yt-dlp and Deno, and tests YouTube playback (Ctrl+Shift+U).",
 			"Checks GitHub for a new version once a day.",
-			"Surround modes (headphone, cinema, 5.1, 7.1, 7.1.4) and bass, mid, treble and voice EQ (Ctrl+Shift+E)." };
+			"Surround modes (headphone, cinema, 5.1, 7.1, 7.1.4) and bass, mid, treble and voice EQ (Ctrl+Shift+E).",
+			"Opens foo_youtube's search (Ctrl+Y, or Win+Shift+Y from anywhere)." };
 		out = d[i]; return true;
 	}
 	GUID get_parent() override { return guid_menu_group; }
@@ -1367,6 +1372,7 @@ public:
 					case 'B': cmd = shift ? cmd_custom : cmd_quick; break;
 					case 'J': cmd = shift ? cmd_jumpquick : cmd_jump; break;
 					case 'T': if (!shift) cmd = cmd_speak; break;
+					case 'Y': if (!shift) cmd = cmd_ytsearch; break;
 					case 'P': if (shift) cmd = cmd_panel; break;
 					case 'S': if (shift) cmd = cmd_saveplaylist; break;
 					case 'U': if (shift) cmd = cmd_update; break;
@@ -1402,6 +1408,7 @@ const HotkeyDef kHotkeys[] = {
 };
 HWND g_hkWnd = nullptr; bool g_hkRegistered = false;
 
+void openYoutubeSearch();
 // Runs a main menu command by its name, e.g. foo_youtube's "Search on Site".
 bool runMenuCommandByName(const char* name) {
 	for (auto ptr : mainmenu_commands::enumerate()) {
@@ -1438,14 +1445,7 @@ void onHotkey(int id) {
 	case hk_back_big: seekAnnounce(-30); break;
 	case hk_fwd_big: seekAnnounce(30); break;
 	case hk_time: speakTime(); break;
-	case hk_youtube: {
-		HWND mw = core_api::get_main_window();
-		if (IsIconic(mw)) ShowWindow(mw, SW_RESTORE);
-		ShowWindow(mw, SW_SHOW); SetForegroundWindow(mw);
-		if (!runMenuCommandByName("Search on Site") && !runMenuCommandByName("Search (Integrated)"))
-			speak("foo_youtube search was not found. Is foo_youtube installed?");
-		break;
-	}
+	case hk_youtube: openYoutubeSearch(); break;
 	}
 }
 
@@ -1729,6 +1729,14 @@ void checkForUpdates(bool manual) {
 			}).detach();
 		});
 	}).detach();
+}
+
+void openYoutubeSearch() {
+	HWND mw = core_api::get_main_window();
+	if (IsIconic(mw)) ShowWindow(mw, SW_RESTORE);
+	ShowWindow(mw, SW_SHOW); SetForegroundWindow(mw);
+	if (!runMenuCommandByName("Search on Site") && !runMenuCommandByName("Search (Integrated)"))
+		speak("foo_youtube search was not found. Is foo_youtube installed?");
 }
 
 class Init : public initquit {

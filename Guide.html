@@ -92,7 +92,8 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <p>YouTube works through the foo_youtube component. It already has everything it needs here: yt-dlp, Deno and FFmpeg are all included, and no account or cookies are needed.</p>
 <h3>Search</h3>
 <ol>
-<li>Press <kbd>Win+Shift+Y</kbd> from anywhere (Custom). foobar2000 comes to the front with the YouTube search open.</li>
+<li>In foobar2000, press <kbd>Ctrl+Y</kbd>, or use Playback, Enhancements, Open YouTube search (Custom).</li>
+<li>Or press <kbd>Win+Shift+Y</kbd> from anywhere (Custom). foobar2000 comes to the front with the YouTube search open.</li>
 <li>Type what you're looking for and press <kbd>Enter</kbd>.</li>
 <li>The results go into a playlist. Arrow to one and press <kbd>Enter</kbd> to play it.</li>
 </ol>
@@ -208,6 +209,7 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <li>tests YouTube: a video, a search, a channel, a playlist and a live stream.</li>
 </ol>
 <p>Then it tells you the result. Anything that failed is marked "Problem", and the details are also in View, Console.</p>
+<p>YouTube audio is decoded by LAV Filters, which foo_youtube downloads into your profile. Without it, many songs won't play, because foo_youtube's built-in decoder is too old for YouTube's current streams. The update check tells you if LAV Filters is missing.</p>
 <p>No cookies or YouTube account are needed. yt-dlp has two JavaScript engines to work with, Deno and the QuickJS that comes with foo_youtube, so if one breaks the other takes over.</p>
 
 <h2 id="global">Global shortcuts (Custom)</h2>
@@ -219,6 +221,7 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <tr><td><kbd>Ctrl+Alt+Left</kbd> / <kbd>Right</kbd></td><td>Back / forward 5 seconds</td></tr>
 <tr><td><kbd>Ctrl+Alt+Shift+Left</kbd> / <kbd>Right</kbd></td><td>Back / forward 30 seconds</td></tr>
 <tr><td><kbd>Ctrl+Alt+Shift+T</kbd></td><td>Speak the current time and track</td></tr>
+<tr><td><kbd>Ctrl+Y</kbd></td><td>Open YouTube search</td></tr>
 <tr><td><kbd>Win+Shift+Y</kbd></td><td>Bring foobar2000 to the front and open YouTube search</td></tr>
 </table>
 <p class="note">NVDA normally uses <kbd>Ctrl+Alt+arrows</kbd> to move around tables in web pages and Word. While foobar2000 is running, these keys go to foobar2000 instead. To get them back, turn off Playback, Enhancements, Use global shortcuts.</p>

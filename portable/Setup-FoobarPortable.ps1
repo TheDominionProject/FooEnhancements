@@ -3,6 +3,32 @@
 # Usage: run Setup-FoobarPortable.cmd, or:  powershell -ExecutionPolicy Bypass -File Setup-FoobarPortable.ps1 [-Destination C:\foobar2000]
 param([string]$Destination = "", [switch]$NoLaunch)
 
+# yt-dlp plugin: foo_youtube can't decode YouTube's newer HLS audio, so normal videos get direct formats only.
+$fooenhPlugin = @'
+# Foobar Enhancements: foo_youtube's built-in decoder can't play YouTube's newer HLS
+# audio, so for normal videos drop HLS formats when direct (https) ones exist.
+# Live streams keep HLS, which is all they have.
+from yt_dlp.extractor.youtube import YoutubeIE
+
+
+class FooEnhYoutubeIE(YoutubeIE, plugin_name='fooenh'):
+    def _real_extract(self, url):
+        info = super()._real_extract(url)
+        fmts = info.get('formats') or []
+        if not info.get('is_live') and fmts:
+            direct = [f for f in fmts if not str(f.get('protocol', '')).startswith('m3u8')]
+            if any(f.get('acodec') not in (None, 'none') for f in direct):
+                info['formats'] = direct
+        return info
+'@
+function Install-FooEnhPlugin($dir) {
+	$p = Join-Path $dir 'yt-dlp-plugins\fooenh\yt_dlp_plugins\extractor'
+	New-Item -ItemType Directory -Force $p | Out-Null
+	$f = Join-Path $p 'fooenh_youtube.py'
+	if (-not (Test-Path $f) -or (Get-Content $f -Raw) -ne $fooenhPlugin) { Set-Content $f $fooenhPlugin -Encoding ascii; return $true }
+	return $false
+}
+
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # much faster downloads
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -86,6 +112,7 @@ try {
 	New-Item -ItemType Directory -Force $managed | Out-Null
 	Say "Downloading yt-dlp..."
 	Get-File 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' (Join-Path $managed 'yt-dlp.exe')
+	Install-FooEnhPlugin $managed | Out-Null
 	Say "Downloading Deno (yt-dlp needs it for YouTube)..."
 	$dz = Join-Path $tmp 'deno.zip'
 	Get-File 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip' $dz

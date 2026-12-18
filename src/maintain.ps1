@@ -10,6 +10,32 @@ $ua = @{ 'User-Agent' = 'FooEnhancements' }
 $lines = New-Object System.Collections.Generic.List[string]
 function Note($status, $name, $detail) { $lines.Add("$status|$name|$detail") }
 
+# yt-dlp plugin: foo_youtube can't decode YouTube's newer HLS audio, so normal videos get direct formats only.
+$fooenhPlugin = @'
+# Foobar Enhancements: foo_youtube's built-in decoder can't play YouTube's newer HLS
+# audio, so for normal videos drop HLS formats when direct (https) ones exist.
+# Live streams keep HLS, which is all they have.
+from yt_dlp.extractor.youtube import YoutubeIE
+
+
+class FooEnhYoutubeIE(YoutubeIE, plugin_name='fooenh'):
+    def _real_extract(self, url):
+        info = super()._real_extract(url)
+        fmts = info.get('formats') or []
+        if not info.get('is_live') and fmts:
+            direct = [f for f in fmts if not str(f.get('protocol', '')).startswith('m3u8')]
+            if any(f.get('acodec') not in (None, 'none') for f in direct):
+                info['formats'] = direct
+        return info
+'@
+function Install-FooEnhPlugin($dir) {
+	$p = Join-Path $dir 'yt-dlp-plugins\fooenh\yt_dlp_plugins\extractor'
+	New-Item -ItemType Directory -Force $p | Out-Null
+	$f = Join-Path $p 'fooenh_youtube.py'
+	if (-not (Test-Path $f) -or (Get-Content $f -Raw) -ne $fooenhPlugin) { Set-Content $f $fooenhPlugin -Encoding ascii; return $true }
+	return $false
+}
+
 $tools = Join-Path $profileDir 'foo_enhancements-tools'
 New-Item -ItemType Directory -Force $tools | Out-Null
 $stamp = Join-Path $tools 'last-update.txt'
@@ -67,6 +93,7 @@ try {
 				try { Copy-Item $deno $target -Force; if ($mode -eq 'manual') { Note OK 'Deno' 'put back next to yt-dlp' } } catch {}
 			}
 		}
+		if (Install-FooEnhPlugin $d.FullName) { Note OK 'yt-dlp' 'installed the playback fix plugin' }
 		# Portable config next to yt-dlp: try Deno, then foo_youtube's QuickJS.
 		$conf = @('--js-runtimes deno')
 		if ($qjs -ne 'none' -and (Test-Path $qjs)) { $conf += "--js-runtimes `"quickjs:$qjs`"" }

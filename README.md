@@ -40,7 +40,7 @@ The first time the portable version starts, it notices an installed foobar2000 a
   - `Ctrl+Shift+Space` plays or pauses.
   - `Ctrl+Alt+Up` and `Down` change the volume.
   - `Ctrl+Alt+Left` and `Right` move 5 seconds; add `Shift` for 30 seconds.
-  - `Win+Shift+Y` opens YouTube search.
+  - `Win+Shift+Y` opens YouTube search from anywhere (`Ctrl+Y` inside foobar2000).
 - **Surround and EQ (`Ctrl+Shift+E`, or the Sound button):** headphone surround (virtual 7.1.4), cinema mode for stereo speakers, or real 5.1, 7.1 and 7.1.4 output. Stereo is upmixed: voices go to the centre, bass to the subwoofer, ambience around and above you. Real 5.1 and 7.1 recordings, and the channel bed of Dolby files, play on their own channels or are placed around your head on headphones. Bass, mid, treble and voice clarity sliders. Under Speakers you can move each speaker's angle and height, and set its delay and level.
 - **Updates, and YouTube that keeps working:** once a day it checks for new versions of FooEnhancements and foo_youtube. Every time foobar2000 starts, it makes sure yt-dlp and Deno are in place, and once a week it updates them. Check by hand at any time with `Ctrl+Shift+U` or the **Check for updates** button in the controls window. That also tests a YouTube video, search, channel, playlist and live stream, and tells you the result. No cookies or account needed.
 
