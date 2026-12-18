@@ -29,7 +29,7 @@
 #pragma comment(lib, "ole32.lib")
 
 #define COMPONENT_NAME "Foobar Enhancements"
-#define COMPONENT_VERSION "1.4.0"
+#define COMPONENT_VERSION "1.4.1"
 #define UPDATE_REPO "TheDominionProject/FooEnhancements"
 
 DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
@@ -1020,7 +1020,7 @@ INT_PTR CALLBACK SpeakersProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 		SendDlgItemMessageW(w, IDC_SPK_WHICH, CB_SETCURSEL, g_spkSel, 0); spkToDialog(w);
 		SetFocus(GetDlgItem(w, IDC_SPK_WHICH)); return FALSE;
 	case WM_HSCROLL: {
-		if (LOWORD(wp) == TB_THUMBTRACK) return TRUE;
+		if (LOWORD(wp) == TB_THUMBTRACK || LOWORD(wp) == TB_ENDTRACK) return TRUE;
 		int id = GetDlgCtrlID((HWND)lp), v = slider(w, id); auto s = soundSettings(); int k = g_spkSel; pfc::string8 m;
 		if (id == IDC_SPK_ANGLE) { s.angle[k] = v * 5; m = angleText(v * 5); }
 		else if (id == IDC_SPK_HEIGHT) { s.height[k] = v * 5; m << v * 5 << " degrees " << (v < 0 ? "below" : "up"); }
@@ -1049,7 +1049,7 @@ INT_PTR CALLBACK SoundProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 	}
 	case WM_HSCROLL: {
 		int id = GetDlgCtrlID((HWND)lp), code = LOWORD(wp);
-		if (code == TB_THUMBTRACK) return TRUE;
+		if (code == TB_THUMBTRACK || code == TB_ENDTRACK) return TRUE;
 		snd::Settings s = soundFromDialog(w); applySound(s);
 		int v = slider(w, id); pfc::string8 m;
 		if (id == IDC_SND_AMOUNT) m << v * 10 << " percent"; else m = dbText(v);

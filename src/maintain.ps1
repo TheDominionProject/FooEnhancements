@@ -95,7 +95,8 @@ try {
 		}
 		if (Install-FooEnhPlugin $d.FullName) { Note OK 'yt-dlp' 'installed the playback fix plugin' }
 		# Portable config next to yt-dlp: try Deno, then foo_youtube's QuickJS.
-		$conf = @('--js-runtimes deno')
+		# The TV client's links often fail with 403 in foo_youtube; visionos links work. Keep tv as a backup.
+		$conf = @('--js-runtimes deno', '--extractor-args "youtube:player_client=visionos,tv"')
 		if ($qjs -ne 'none' -and (Test-Path $qjs)) { $conf += "--js-runtimes `"quickjs:$qjs`"" }
 		Set-Content (Join-Path $d.FullName 'yt-dlp.conf') ($conf -join "`r`n") -Encoding ascii
 		# Keep yt-dlp current; YouTube changes often and old versions break.
