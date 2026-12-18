@@ -85,7 +85,7 @@ try {
 	$managed = Join-Path $profile 'foo_youtube\managed\ECE48F4B-AD0F-4AF8-A601-54701C63DC9E'
 	New-Item -ItemType Directory -Force $managed | Out-Null
 	Say "Downloading yt-dlp..."
-	Get-File 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' (Join-Path $managed 'youtube-dl.exe')
+	Get-File 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' (Join-Path $managed 'yt-dlp.exe')
 	Say "Downloading Deno (yt-dlp needs it for YouTube)..."
 	$dz = Join-Path $tmp 'deno.zip'
 	Get-File 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip' $dz
