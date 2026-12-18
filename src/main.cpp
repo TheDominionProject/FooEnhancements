@@ -29,7 +29,7 @@
 #pragma comment(lib, "ole32.lib")
 
 #define COMPONENT_NAME "Foobar Enhancements"
-#define COMPONENT_VERSION "1.4.4"
+#define COMPONENT_VERSION "1.4.5"
 #define UPDATE_REPO "TheDominionProject/FooEnhancements"
 
 DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
@@ -1653,6 +1653,57 @@ bool youtubeNeedsSetup() {
 	return !ready;
 }
 
+// ---- foo_youtube 3.10+ only plays YouTube once its yt-dlp source is set (Preferences > Tools >
+// Youtube Source > Maintenance). Its settings file is checksummed, so we ship one saved by
+// foo_youtube itself (defaults plus yt-dlp: Managed) and put it in place while foobar2000 is closed.
+
+// The yt-dlp source entry in foo_youtube.dll.cfg: {6fd740ac-3d9b-45f5-9382-c5c3d22b3031}.
+// Returns 1 = set, 0 = not set, -1 = no settings file yet.
+int fooYoutubeYtdlpConfigured() {
+	std::wstring path = profileDir() + L"\\configuration\\foo_youtube.dll.cfg";
+	HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+	if (h == INVALID_HANDLE_VALUE) return -1;
+	std::vector<BYTE> b(GetFileSize(h, nullptr)); DWORD rd = 0;
+	ReadFile(h, b.data(), (DWORD)b.size(), &rd, nullptr); CloseHandle(h); b.resize(rd);
+	static const BYTE key[16] = { 0xac,0x40,0xd7,0x6f, 0x9b,0x3d, 0xf5,0x45, 0x93,0x82,0xc5,0xc3,0xd2,0x2b,0x30,0x31 };
+	for (size_t i = 36; i + 20 <= b.size();) {
+		uint32_t n = *(uint32_t*)&b[i + 16];
+		if (i + 20 + n > b.size()) break;
+		if (memcmp(&b[i], key, 16) == 0) return (n >= 5 && b[i + 20] == 1 && *(uint32_t*)&b[i + 21] != 0) ? 1 : 0;
+		i += 20 + n;
+	}
+	return 0;
+}
+
+void finishYoutubeSetupIfNeeded() {
+	if (fooYoutubeDir().empty()) return;
+	if (fooYoutubeYtdlpConfigured() == 1) return;
+	// Only try once per profile, so a failure can never cause a restart loop.
+	std::wstring marker = profileDir() + L"\\foo_enhancements-youtube-configured.txt";
+	if (GetFileAttributesW(marker.c_str()) != INVALID_FILE_ATTRIBUTES) return;
+	HANDLE mh = CreateFileW(marker.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); if (mh != INVALID_HANDLE_VALUE) CloseHandle(mh);
+
+	HMODULE mod = core_api::get_my_instance();
+	HRSRC rs = FindResourceW(mod, MAKEINTRESOURCEW(IDR_YTCFG), (LPCWSTR)RT_RCDATA); if (!rs) return;
+	const void* data = LockResource(LoadResource(mod, rs)); DWORD size = SizeofResource(mod, rs);
+	wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
+	std::wstring tmpl = std::wstring(tmp) + L"foo_enhancements_foo_youtube.cfg";
+	HANDLE h = CreateFileW(tmpl.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return;
+	DWORD wr; WriteFile(h, data, size, &wr, nullptr); CloseHandle(h);
+
+	wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
+	std::wstring cfg = profileDir() + L"\\configuration\\foo_youtube.dll.cfg";
+	// After foobar2000 has closed (and saved its own settings), put the file in place and start it again.
+	std::wstring cmd = L"$ErrorActionPreference='SilentlyContinue'; Wait-Process -Id " + std::to_wstring(GetCurrentProcessId()) +
+		L" -Timeout 60; New-Item -ItemType Directory -Force (Split-Path '" + cfg + L"') | Out-Null; Copy-Item -LiteralPath '" + tmpl +
+		L"' -Destination '" + cfg + L"' -Force; Start-Process -FilePath '" + exe + L"'";
+	std::wstring args = L"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"" + cmd + L"\"";
+	if ((INT_PTR)ShellExecuteW(nullptr, L"open", L"powershell.exe", args.c_str(), nullptr, SW_HIDE) <= 32) return;
+	FB2K_console_formatter() << "Foobar Enhancements: setting foo_youtube to use yt-dlp; restarting foobar2000";
+	speak("Finishing YouTube setup. foobar2000 will restart by itself in a few seconds.");
+	SetTimer(nullptr, 0, 3500, [](HWND, UINT, UINT_PTR id, DWORD) { KillTimer(nullptr, id); standard_commands::main_exit(); });
+}
+
 const wchar_t* kSetupTitle = L"Foobar Enhancements: setting up YouTube";
 
 void startMaintenanceQuietly() {
@@ -1815,6 +1866,7 @@ public:
 		SetTimer(nullptr, 0, 15000, [](HWND, UINT, UINT_PTR id, DWORD) {
 			KillTimer(nullptr, id);
 			startMaintenanceQuietly();
+			fb2k::inMainThread([] { finishYoutubeSetupIfNeeded(); });
 			if (cfg_autoUpdate.get() && (int64_t)time(nullptr) - cfg_lastUpdateCheck.get() > 20 * 3600) checkForUpdates(false);
 		});
 		m_subTimer = SetTimer(nullptr, 0, 120, SubTick);

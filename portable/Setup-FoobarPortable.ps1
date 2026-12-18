@@ -128,6 +128,10 @@ try {
 	Say "Downloading yt-dlp..."
 	Get-File 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' (Join-Path $managed 'yt-dlp.exe')
 	Install-FooEnhPlugin $managed | Out-Null
+	# foo_youtube settings saved by foo_youtube itself: defaults plus yt-dlp source = Managed.
+	$cfgDir = Join-Path $profile 'configuration'; New-Item -ItemType Directory -Force $cfgDir | Out-Null
+	$cfgFile = Join-Path $cfgDir 'foo_youtube.dll.cfg'
+	if (-not (Test-Path $cfgFile)) { Get-File 'https://raw.githubusercontent.com/TheDominionProject/FooEnhancements/main/src/foo_youtube-template.cfg' $cfgFile }
 	Say "Downloading Deno (yt-dlp needs it for YouTube)..."
 	$dz = Join-Path $tmp 'deno.zip'
 	Get-File 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip' $dz

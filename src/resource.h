@@ -62,3 +62,4 @@
 #define IDC_SPK_LEVEL       1323
 #define IDC_SPK_RESET       1324
 #define IDC_SPK_HEIGHT      1325
+#define IDR_YTCFG           203

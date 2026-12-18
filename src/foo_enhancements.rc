@@ -135,3 +135,4 @@ BEGIN
     PUSHBUTTON      "&Reset speakers",IDC_SPK_RESET,7,130,70,14
     DEFPUSHBUTTON   "Close",IDOK,223,130,50,14
 END
+IDR_YTCFG RCDATA "foo_youtube-template.cfg"
