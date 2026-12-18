@@ -13,6 +13,8 @@
 #include "resource.h"
 #include "wsola.h"
 #include "subtitles.h"
+#include "sound.h"
+#include <mutex>
 #include <commdlg.h>
 #include <winhttp.h>
 #include <thread>
@@ -27,7 +29,7 @@
 #pragma comment(lib, "ole32.lib")
 
 #define COMPONENT_NAME "Foobar Enhancements"
-#define COMPONENT_VERSION "1.2.0"
+#define COMPONENT_VERSION "1.3.0"
 #define UPDATE_REPO "TheDominionProject/FooEnhancements"
 
 DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
@@ -87,6 +89,7 @@ const GUID guid_cmd_base[] = {
 	mkguid(L"{2a075b10-4cce-4ebf-8ffa-1c3b650cf6e6}"),
 	mkguid(L"{a092991c-98b5-4d41-83af-30ed10d3072a}"),
 	mkguid(L"{bb15389f-c238-4472-9bb1-ef0fa693058b}"),
+	mkguid(L"{4b7d1e93-2a6c-4f08-9e5d-c1a8f3b62e70}"),
 };
 
 cfg_int cfg_speed_permille(guid_cfg_speed, 1000);
@@ -857,6 +860,220 @@ void CALLBACK SleepTick(HWND, UINT, UINT_PTR, DWORD) {
 	}
 }
 
+// ---------------------------------------------------------------- surround sound and EQ
+
+const GUID guid_dsp_sound = mkguid(L"{9c4e2b7a-3d1f-4e86-a5b9-0f7c6d2e8a41}");
+cfg_string cfg_sound(mkguid(L"{1f8a6c3e-7b2d-4c95-8e04-b3d9a7f1c526}"), "");
+cfg_string cfg_speakers(mkguid(L"{7a3e9d15-4c2b-4f8e-a6d1-2b9c8e7f0a43}"), "");
+std::mutex g_soundLock; snd::Settings g_sound; std::atomic<int> g_soundVer{ 0 };
+const char* kModeNames[] = { "Off (normal stereo)", "Headphone surround (virtual 7.1.4)", "Cinema (wide, with room, for speakers)", "5.1 surround", "7.1 surround", "7.1.4 surround (with height)" };
+const char* kModeShort[] = { "off", "headphone surround", "cinema", "5.1", "7.1", "7.1.4" };
+const int kXovers[] = { 60, 80, 100, 120, 150 };
+
+snd::Settings soundSettings() { std::lock_guard<std::mutex> l(g_soundLock); return g_sound; }
+bool soundActive(const snd::Settings& s) { return s.mode != snd::ModeOff || s.bass || s.mid || s.treble || s.voice; }
+void loadSoundSettings() {
+	snd::Settings s; pfc::string8 v = cfg_sound.get();
+	double a[8]; int n = sscanf_s(v.c_str(), "%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5], &a[6], &a[7]);
+	if (n == 8) { s.mode = (int)a[0]; s.bass = a[1]; s.mid = a[2]; s.treble = a[3]; s.voice = a[4]; s.amount = a[5]; s.bassManagement = a[6] != 0; s.crossover = a[7]; }
+	if (s.mode < 0 || s.mode >= snd::ModeCount) s.mode = 0;
+	{ std::string sp = cfg_speakers.get().c_str(); size_t pos = 0;
+	  for (int k = 0; k < snd::NSPK; ++k) { double a, h, d, l; if (sscanf_s(sp.c_str() + pos, "%lf,%lf,%lf,%lf", &a, &h, &d, &l) != 4) break;
+		s.angle[k] = a; s.height[k] = h; s.delayMs[k] = d; s.levelDb[k] = l; pos = sp.find(';', pos); if (pos == std::string::npos) break; ++pos; } }
+	std::lock_guard<std::mutex> l(g_soundLock); g_sound = s; ++g_soundVer;
+}
+
+class SoundDsp : public dsp_impl_base {
+public:
+	SoundDsp(const dsp_preset&) {}
+	static GUID g_get_guid() { return guid_dsp_sound; }
+	static void g_get_name(pfc::string_base& p) { p = "Surround and EQ (Foobar Enhancements)"; }
+	static bool g_get_default_preset(dsp_preset& p) { p.set_owner(guid_dsp_sound); p.set_data(nullptr, 0); return true; }
+	static bool g_have_config_popup() { return false; }
+	static void g_show_config_popup(const dsp_preset&, HWND, dsp_preset_edit_callback&) {}
+	bool on_chunk(audio_chunk* c, abort_callback&) override {
+		int ver = g_soundVer.load();
+		unsigned nch = c->get_channels(), rate = c->get_sample_rate(), cfg = c->get_channel_config();
+		if (ver != m_ver || nch != m_ch || rate != m_rate || cfg != m_cfg) {
+			m_ver = ver; m_ch = nch; m_rate = rate; m_cfg = cfg; m_set = soundSettings();
+			m_active = soundActive(m_set);
+			if (m_active) {
+				std::vector<int> map(nch, -1);
+				static const struct { unsigned flag; int spk; } fm[] = {
+					{ audio_chunk::channel_front_left, snd::FL }, { audio_chunk::channel_front_right, snd::FR }, { audio_chunk::channel_front_center, snd::C },
+					{ audio_chunk::channel_lfe, snd::LFE }, { audio_chunk::channel_back_left, snd::BL }, { audio_chunk::channel_back_right, snd::BR },
+					{ audio_chunk::channel_back_center, snd::BL }, { audio_chunk::channel_side_left, snd::SL }, { audio_chunk::channel_side_right, snd::SR },
+					{ audio_chunk::channel_front_center_left, snd::FL }, { audio_chunk::channel_front_center_right, snd::FR },
+					{ audio_chunk::channel_top_front_left, snd::TFL }, { audio_chunk::channel_top_front_right, snd::TFR },
+					{ audio_chunk::channel_top_back_left, snd::TBL }, { audio_chunk::channel_top_back_right, snd::TBR },
+					{ audio_chunk::channel_top_center, snd::TFL }, { audio_chunk::channel_top_front_center, snd::TFR }, { audio_chunk::channel_top_back_center, snd::TBL } };
+				for (unsigned i = 0; i < nch; ++i) {
+					unsigned f = audio_chunk::g_extract_channel_flag(cfg, i);
+					for (auto& e : fm) if (e.flag == f) { map[i] = e.spk; break; }
+					if (nch == 1) map[i] = snd::FL;
+				}
+				m_proc.configure(m_set, rate, map);
+				m_outCfg = cfg;
+				size_t oc = m_proc.outChannels();
+				if (m_set.mode == snd::ModeHeadphones || m_set.mode == snd::ModeCinema) m_outCfg = audio_chunk::channel_config_stereo;
+				else if (m_set.mode != snd::ModeOff) {
+					static const unsigned flagOf[snd::NSPK] = { audio_chunk::channel_front_left, audio_chunk::channel_front_right, audio_chunk::channel_front_center, audio_chunk::channel_lfe,
+						audio_chunk::channel_side_left, audio_chunk::channel_side_right, audio_chunk::channel_back_left, audio_chunk::channel_back_right,
+						audio_chunk::channel_top_front_left, audio_chunk::channel_top_front_right, audio_chunk::channel_top_back_left, audio_chunk::channel_top_back_right };
+					m_outCfg = 0; for (int k : m_proc.outLayout()) m_outCfg |= flagOf[k];
+				}
+				m_outCh = (unsigned)oc;
+			}
+		}
+		if (!m_active) return true;
+		size_t frames = c->get_sample_count();
+		m_in.assign(c->get_data(), c->get_data() + frames * nch);
+		m_proc.process(m_in.data(), frames, m_out);
+		m_conv.assign(m_out.begin(), m_out.end());
+		c->set_data(m_conv.data(), frames, m_outCh, rate, m_outCfg);
+		return true;
+	}
+	void on_endofplayback(abort_callback&) override {}
+	void on_endoftrack(abort_callback&) override {}
+	void flush() override { m_ver = -1; }
+	double get_latency() override { return 0; }
+	bool need_track_change_mark() override { return false; }
+private:
+	snd::Processor m_proc; snd::Settings m_set; bool m_active = false;
+	int m_ver = -1; unsigned m_ch = 0, m_rate = 0, m_cfg = 0, m_outCh = 2, m_outCfg = 0;
+	std::vector<float> m_in, m_out; std::vector<audio_sample> m_conv;
+};
+static dsp_factory_t<SoundDsp> g_sounddsp;
+
+void notifyPanels();
+void applySound(const snd::Settings& s) {
+	{ std::lock_guard<std::mutex> l(g_soundLock); g_sound = s; }
+	++g_soundVer;
+	char buf[200]; sprintf_s(buf, "%d,%g,%g,%g,%g,%g,%d,%g", s.mode, s.bass, s.mid, s.treble, s.voice, s.amount, s.bassManagement ? 1 : 0, s.crossover);
+	cfg_sound = buf;
+	std::string sp; for (int k = 0; k < snd::NSPK; ++k) { char b[80]; sprintf_s(b, "%g,%g,%g,%g;", s.angle[k], s.height[k], s.delayMs[k], s.levelDb[k]); sp += b; }
+	cfg_speakers = sp.c_str();
+	if (soundActive(s)) {
+		dsp_preset_impl existing;
+		if (!dsp_config_manager::get()->core_query_dsp(guid_dsp_sound, existing)) {
+			dsp_preset_impl p; SoundDsp::g_get_default_preset(p);
+			dsp_config_manager::get()->core_enable_dsp(p, dsp_config_manager::default_insert_last);
+		}
+	}
+	notifyPanels();
+}
+
+pfc::string8 soundLabel() { auto s = soundSettings(); pfc::string8 o = "Sound: "; o << kModeShort[s.mode]; if (s.bass || s.mid || s.treble || s.voice) o << ", EQ on"; return o; }
+
+const char* modeInfo(int m) {
+	switch (m) {
+	case snd::ModeHeadphones: return "Places sound around your head on headphones: front, sides, behind and above.";
+	case snd::ModeCinema: return "Wider sound with a sense of room, for ordinary stereo speakers.";
+	case snd::Mode51: case snd::Mode71: case snd::Mode714: return "Real multichannel output. Set your sound device to this layout in Windows, or Windows will fold it back to stereo.";
+	default: return "Normal stereo. The EQ below still works.";
+	}
+}
+
+void setSlider(HWND w, int id, int lo, int hi, int v) { HWND t = GetDlgItem(w, id); SendMessageW(t, TBM_SETRANGE, TRUE, MAKELPARAM(lo, hi)); SendMessageW(t, TBM_SETPOS, TRUE, v); SendMessageW(t, TBM_SETLINESIZE, 0, 1); SendMessageW(t, TBM_SETPAGESIZE, 0, 3); }
+int slider(HWND w, int id) { return (int)SendDlgItemMessageW(w, id, TBM_GETPOS, 0, 0); }
+
+void soundToDialog(HWND w, const snd::Settings& s) {
+	SendDlgItemMessageW(w, IDC_SND_MODE, CB_SETCURSEL, s.mode, 0);
+	SetDlgItemTextW(w, IDC_SND_INFO, W(modeInfo(s.mode)).c_str());
+	setSlider(w, IDC_SND_BASS, -12, 12, (int)s.bass); setSlider(w, IDC_SND_MID, -12, 12, (int)s.mid);
+	setSlider(w, IDC_SND_TREBLE, -12, 12, (int)s.treble); setSlider(w, IDC_SND_VOICE, 0, 12, (int)s.voice);
+	setSlider(w, IDC_SND_AMOUNT, 0, 10, (int)(s.amount * 10 + 0.5));
+	CheckDlgButton(w, IDC_SND_BM, s.bassManagement ? BST_CHECKED : BST_UNCHECKED);
+	int xi = 1; for (int i = 0; i < 5; ++i) if ((int)s.crossover == kXovers[i]) xi = i;
+	SendDlgItemMessageW(w, IDC_SND_XO, CB_SETCURSEL, xi, 0);
+	bool multi = s.mode >= snd::Mode51;
+	EnableWindow(GetDlgItem(w, IDC_SND_BM), multi); EnableWindow(GetDlgItem(w, IDC_SND_XO), multi && s.bassManagement);
+}
+
+snd::Settings soundFromDialog(HWND w) {
+	snd::Settings s = soundSettings();
+	s.mode = (int)SendDlgItemMessageW(w, IDC_SND_MODE, CB_GETCURSEL, 0, 0); if (s.mode < 0) s.mode = 0;
+	s.bass = slider(w, IDC_SND_BASS); s.mid = slider(w, IDC_SND_MID); s.treble = slider(w, IDC_SND_TREBLE); s.voice = slider(w, IDC_SND_VOICE);
+	s.amount = slider(w, IDC_SND_AMOUNT) / 10.0;
+	s.bassManagement = IsDlgButtonChecked(w, IDC_SND_BM) == BST_CHECKED;
+	int xi = (int)SendDlgItemMessageW(w, IDC_SND_XO, CB_GETCURSEL, 0, 0); s.crossover = kXovers[xi >= 0 && xi < 5 ? xi : 1];
+	return s;
+}
+
+pfc::string8 dbText(int v) { pfc::string8 o; if (v > 0) o << "plus " << v; else if (v < 0) o << "minus " << -v; else o << "0"; o << " decibels"; return o; }
+
+
+const char* kSpkNames[snd::NSPK] = { "Front left", "Front right", "Centre", "Subwoofer", "Side left", "Side right", "Back left", "Back right", "Top front left", "Top front right", "Top back left", "Top back right" };
+int g_spkSel = 0;
+void spkToDialog(HWND w) {
+	auto s = soundSettings(); int k = g_spkSel;
+	setSlider(w, IDC_SPK_ANGLE, -36, 36, (int)lround(s.angle[k] / 5)); setSlider(w, IDC_SPK_HEIGHT, -6, 18, (int)lround(s.height[k] / 5));
+	setSlider(w, IDC_SPK_DELAY, 0, 100, (int)lround(s.delayMs[k] * 2)); setSlider(w, IDC_SPK_LEVEL, -24, 12, (int)lround(s.levelDb[k]));
+}
+pfc::string8 angleText(int deg) { pfc::string8 o; if (deg == 0) o = "straight ahead"; else if (abs(deg) == 180) o = "directly behind"; else { o << abs(deg) << " degrees " << (deg < 0 ? "left" : "right"); } return o; }
+INT_PTR CALLBACK SpeakersProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+	switch (msg) {
+	case WM_INITDIALOG:
+		for (auto n : kSpkNames) SendDlgItemMessageW(w, IDC_SPK_WHICH, CB_ADDSTRING, 0, (LPARAM)W(n).c_str());
+		SendDlgItemMessageW(w, IDC_SPK_WHICH, CB_SETCURSEL, g_spkSel, 0); spkToDialog(w);
+		SetFocus(GetDlgItem(w, IDC_SPK_WHICH)); return FALSE;
+	case WM_HSCROLL: {
+		if (LOWORD(wp) == TB_THUMBTRACK) return TRUE;
+		int id = GetDlgCtrlID((HWND)lp), v = slider(w, id); auto s = soundSettings(); int k = g_spkSel; pfc::string8 m;
+		if (id == IDC_SPK_ANGLE) { s.angle[k] = v * 5; m = angleText(v * 5); }
+		else if (id == IDC_SPK_HEIGHT) { s.height[k] = v * 5; m << v * 5 << " degrees " << (v < 0 ? "below" : "up"); }
+		else if (id == IDC_SPK_DELAY) { s.delayMs[k] = v / 2.0; char b[32]; sprintf_s(b, "%g milliseconds", v / 2.0); m = b; }
+		else if (id == IDC_SPK_LEVEL) { s.levelDb[k] = v; m = dbText(v); }
+		applySound(s); speak(m); return TRUE;
+	}
+	case WM_COMMAND:
+		switch (LOWORD(wp)) {
+		case IDC_SPK_WHICH: if (HIWORD(wp) == CBN_SELCHANGE) { g_spkSel = (int)SendDlgItemMessageW(w, IDC_SPK_WHICH, CB_GETCURSEL, 0, 0); if (g_spkSel < 0) g_spkSel = 0; spkToDialog(w); } return TRUE;
+		case IDC_SPK_RESET: { auto s = soundSettings(); snd::Settings d; s.angle = d.angle; s.height = d.height; s.delayMs = d.delayMs; s.levelDb = d.levelDb; applySound(s); spkToDialog(w); speak("Speakers reset"); return TRUE; }
+		case IDOK: case IDCANCEL: EndDialog(w, IDOK); return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+INT_PTR CALLBACK SoundProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+	switch (msg) {
+	case WM_INITDIALOG: {
+		for (auto n : kModeNames) SendDlgItemMessageW(w, IDC_SND_MODE, CB_ADDSTRING, 0, (LPARAM)W(n).c_str());
+		for (int x : kXovers) { wchar_t b[16]; swprintf_s(b, L"%d Hz", x); SendDlgItemMessageW(w, IDC_SND_XO, CB_ADDSTRING, 0, (LPARAM)b); }
+		soundToDialog(w, soundSettings());
+		SetFocus(GetDlgItem(w, IDC_SND_MODE));
+		return FALSE;
+	}
+	case WM_HSCROLL: {
+		int id = GetDlgCtrlID((HWND)lp), code = LOWORD(wp);
+		if (code == TB_THUMBTRACK) return TRUE;
+		snd::Settings s = soundFromDialog(w); applySound(s);
+		int v = slider(w, id); pfc::string8 m;
+		if (id == IDC_SND_AMOUNT) m << v * 10 << " percent"; else m = dbText(v);
+		speak(m);
+		return TRUE;
+	}
+	case WM_COMMAND:
+		switch (LOWORD(wp)) {
+		case IDC_SND_MODE: if (HIWORD(wp) == CBN_SELCHANGE) { auto s = soundFromDialog(w); applySound(s); soundToDialog(w, s); } return TRUE;
+		case IDC_SND_XO: if (HIWORD(wp) == CBN_SELCHANGE) applySound(soundFromDialog(w)); return TRUE;
+		case IDC_SND_BM: { auto s = soundFromDialog(w); applySound(s); soundToDialog(w, s); return TRUE; }
+		case IDC_SND_SPK: DialogBoxParamW(core_api::get_my_instance(), MAKEINTRESOURCEW(IDD_SPEAKERS), w, SpeakersProc, 0); return TRUE;
+		case IDC_SND_RESET: { snd::Settings s; applySound(s); soundToDialog(w, s); speak("Sound reset to normal"); return TRUE; }
+		case IDOK: case IDCANCEL: EndDialog(w, IDOK); return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+bool g_soundOpen = false;
+void showSoundDialog() {
+	if (g_soundOpen) return; g_soundOpen = true;
+	DialogBoxParamW(core_api::get_my_instance(), MAKEINTRESOURCEW(IDD_SOUND), dialogParent(), SoundProc, 0);
+	g_soundOpen = false;
+}
+
 // ---------------------------------------------------------------- player controls panel
 
 struct Panel { HWND wnd = nullptr; bool popup = false; pfc::string8 lastNp; int lastLen = -1; int lastPos = -1; };
@@ -889,6 +1106,7 @@ void updatePanel(Panel* p) {
 
 	setTextIfChanged(GetDlgItem(w, IDC_PLAYPAUSE), (playing && !pc->is_paused()) ? L"Pause" : L"Play");
 	setTextIfChanged(GetDlgItem(w, IDC_SLEEP), W(sleepLabel()).c_str());
+	setTextIfChanged(GetDlgItem(w, IDC_SOUND), W(soundLabel()).c_str());
 
 	HWND cb = GetDlgItem(w, IDC_SPEED);
 	if (GetFocus() != cb) {
@@ -970,6 +1188,7 @@ INT_PTR CALLBACK PanelProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
 		case IDC_JUMPDLG: doLater(showJumpDialog); break;
 		case IDC_SAVEPL: doLater(savePlaylistCopy); break;
 		case IDC_UPDATES: doLater([] { checkForUpdates(true); }); break;
+		case IDC_SOUND: doLater(showSoundDialog); break;
 		case IDC_SUBS: { HWND b = GetDlgItem(wnd, IDC_SUBS); doLater([wnd, b] { if (IsWindow(wnd)) subtitleMenu(wnd, b); }); break; }
 		case IDC_SPEED:
 			if (HIWORD(wp) == CBN_SELCHANGE) {
@@ -1019,7 +1238,7 @@ public:
 	GUID get_guid() override { return guid_ui_element; }
 	GUID get_subclass() override { return ui_element_subclass_playback_information; }
 	ui_element_min_max_info get_min_max_info() override {
-		ui_element_min_max_info r; RECT rc = { 0, 0, 360, 132 };
+		ui_element_min_max_info r; RECT rc = { 0, 0, 360, 150 };
 		if (m_wnd) MapDialogRect(m_wnd, &rc);
 		r.m_min_width = rc.right; r.m_min_height = rc.bottom; return r;
 	}
@@ -1048,7 +1267,7 @@ static service_factory_single_t<PanelElem> g_panelelem;
 
 enum {
 	cmd_quick, cmd_custom, cmd_jump, cmd_jumpquick, cmd_speak, cmd_panel, cmd_saveplaylist,
-	cmd_sleep, cmd_faster, cmd_slower, cmd_normal, cmd_keys, cmd_speakopt, cmd_protect, cmd_global, cmd_migrate, cmd_subload, cmd_subtoggle, cmd_update, cmd_autoupdate, cmd_total
+	cmd_sleep, cmd_faster, cmd_slower, cmd_normal, cmd_keys, cmd_speakopt, cmd_protect, cmd_global, cmd_migrate, cmd_subload, cmd_subtoggle, cmd_update, cmd_autoupdate, cmd_sound, cmd_total
 };
 
 void applyGlobalHotkeys();
@@ -1073,6 +1292,7 @@ void runCommand(unsigned i) {
 	case cmd_subload: loadSubtitleFile(); break;
 	case cmd_subtoggle: if (!g_subCues.empty()) subsOff(true); else useTrackSubs(true); break;
 	case cmd_update: checkForUpdates(true); break;
+	case cmd_sound: showSoundDialog(); break;
 	case cmd_autoupdate: cfg_autoUpdate = !cfg_autoUpdate.get(); speak(cfg_autoUpdate.get() ? "Automatic update checks on" : "Automatic update checks off"); break;
 	case cmd_global: cfg_global = !cfg_global.get(); applyGlobalHotkeys(); speak(cfg_global.get() ? "Global shortcuts on" : "Global shortcuts off"); break;
 	case cmd_speakopt: cfg_speak = !cfg_speak.get(); if (cfg_speak.get()) speak("Announcements on"); break;
@@ -1090,7 +1310,7 @@ public:
 			"Set quick bookmark", "Add custom bookmark...", "Jump to...", "Jump to quick bookmark",
 			"Speak current time", "Player controls window", "Save copy of current playlist...",
 			"Sleep timer...", "Faster", "Slower", "Normal speed",
-			"Use built-in shortcuts", "Announce to screen reader", "Protect current playlist", "Use global shortcuts", "Transfer from installed foobar2000...", "Load subtitle file...", "Subtitles on or off", "Check for updates and test YouTube", "Check for updates automatically" };
+			"Use built-in shortcuts", "Announce to screen reader", "Protect current playlist", "Use global shortcuts", "Transfer from installed foobar2000...", "Load subtitle file...", "Subtitles on or off", "Check for updates and test YouTube", "Check for updates automatically", "Sound: surround and EQ..." };
 		out = names[i];
 	}
 	bool get_description(t_uint32 i, pfc::string_base& out) override {
@@ -1112,7 +1332,8 @@ public:
 			"Loads an .srt, .vtt or .lrc file for the playing track.",
 			"Turns subtitles off, or on using the track's own subtitle file or synced lyrics.",
 			"Checks for new versions of Foobar Enhancements and foo_youtube, updates yt-dlp and Deno, and tests YouTube playback (Ctrl+Shift+U).",
-			"Checks GitHub for a new version once a day." };
+			"Checks GitHub for a new version once a day.",
+			"Surround modes (headphone, cinema, 5.1, 7.1, 7.1.4) and bass, mid, treble and voice EQ (Ctrl+Shift+E)." };
 		out = d[i]; return true;
 	}
 	GUID get_parent() override { return guid_menu_group; }
@@ -1149,6 +1370,7 @@ public:
 					case 'P': if (shift) cmd = cmd_panel; break;
 					case 'S': if (shift) cmd = cmd_saveplaylist; break;
 					case 'U': if (shift) cmd = cmd_update; break;
+					case 'E': if (shift) cmd = cmd_sound; break;
 					case VK_OEM_PERIOD: if (shift) cmd = cmd_faster; break;
 					case VK_OEM_COMMA: if (shift) cmd = cmd_slower; break;
 					case VK_OEM_2: if (shift) cmd = cmd_normal; break;
@@ -1515,6 +1737,7 @@ public:
 		INITCOMMONCONTROLSEX icc = { sizeof(icc), ICC_BAR_CLASSES | ICC_STANDARD_CLASSES };
 		InitCommonControlsEx(&icc);
 		g_speed = cfg_speed_permille.get() / 1000.0;
+		loadSoundSettings();
 		if (g_speed.load() <= 0) g_speed = 1.0;
 		message_loop::get()->add_message_filter(&g_keyfilter);
 		m_timer = SetTimer(nullptr, 0, 1000, SleepTick);

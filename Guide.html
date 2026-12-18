@@ -27,6 +27,7 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <li><a href="#controls">Player controls window (Custom)</a></li>
 <li><a href="#speed">Speed and sleep timer (Custom)</a></li>
 <li><a href="#subs">Subtitles (Custom)</a></li>
+<li><a href="#sound">Surround sound and EQ (Custom)</a></li>
 <li><a href="#updates">Updates, and keeping YouTube working (Custom)</a></li>
 <li><a href="#global">Global shortcuts (Custom)</a></li>
 <li><a href="#speech">Screen reader speech (Custom)</a></li>
@@ -181,6 +182,17 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <p>The same commands are in Playback, Enhancements.</p>
 <p class="note">Subtitles built into video files (inside an .mkv or .mp4) and YouTube's own captions can't be read yet. Save them as an .srt file next to the track instead.</p>
 
+<h2 id="sound">Surround sound and EQ (Custom)</h2>
+<p>Press <kbd>Ctrl+Shift+E</kbd>, or the Sound button in the Player controls window. Changes apply straight away.</p>
+<ul>
+<li><strong>Mode:</strong> Off; Headphone surround (fake 7.1.4 around your head); Cinema (wider sound with a room, for normal speakers); or real 5.1, 7.1 or 7.1.4 for a surround system. For real output, set your sound device to the same layout in Windows sound settings.</li>
+<li><strong>Stereo music and books</strong> are spread out: voices to the centre, deep bass to the subwoofer, ambience to the sides, back and height.</li>
+<li><strong>Real surround recordings</strong> (5.1, 7.1, and the channel bed of Dolby Digital Plus, TrueHD and Atmos files) keep their channels, and on headphones each is placed around you. Atmos height objects need Dolby's own decoder, which only Dolby's licensed apps have, so the 7.1 bed is what you get.</li>
+<li><strong>Sliders:</strong> Bass, Mid, Treble, Voice clarity and Surround amount. Each step is spoken.</li>
+<li><strong>Bass management</strong> (real speaker modes): sends everything below the crossover to the subwoofer.</li>
+<li><strong>Speakers:</strong> pick a speaker, then set its angle (in 5 degree steps), height, delay (in half milliseconds) and level. Angle and height move it in headphone surround; delay and level work in every mode, which is also how you line up a real system.</li>
+</ul>
+
 <h2 id="updates">Updates, and keeping YouTube working (Custom)</h2>
 <p>YouTube changes often, so this version looks after itself:</p>
 <ul>
@@ -225,6 +237,7 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <tr><td><kbd>Ctrl+T</kbd></td><td>Speak where you are</td></tr>
 <tr><td><kbd>Ctrl+Shift+P</kbd></td><td>Player controls window</td></tr>
 <tr><td><kbd>Ctrl+Shift+S</kbd></td><td>Save a protected copy of the playlist</td></tr>
+<tr><td><kbd>Ctrl+Shift+E</kbd></td><td>Surround sound and EQ</td></tr>
 <tr><td><kbd>Ctrl+Shift+U</kbd></td><td>Check for updates and test YouTube</td></tr>
 <tr><td><kbd>Ctrl+Shift+Period</kbd></td><td>Faster</td></tr>
 <tr><td><kbd>Ctrl+Shift+Comma</kbd></td><td>Slower</td></tr>

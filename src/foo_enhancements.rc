@@ -31,7 +31,7 @@ BEGIN
     PUSHBUTTON      "Close",IDCANCEL,243,182,50,14
 END
 
-IDD_PANEL DIALOGEX 0, 0, 360, 132
+IDD_PANEL DIALOGEX 0, 0, 360, 150
 STYLE DS_SETFONT | DS_CONTROL | WS_CHILD
 EXSTYLE WS_EX_CONTROLPARENT
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -56,9 +56,10 @@ BEGIN
     PUSHBUTTON      "Subtitles: off",IDC_SUBS,244,94,112,14
     LTEXT           "Subtitle:",IDC_SUB_LABEL,4,114,34,9
     EDITTEXT        IDC_SUBTEXT,40,112,316,12,ES_AUTOHSCROLL | ES_READONLY
+    PUSHBUTTON      "Sound: off",IDC_SOUND,4,130,140,14
 END
 
-IDD_PANEL_POPUP DIALOGEX 0, 0, 360, 132
+IDD_PANEL_POPUP DIALOGEX 0, 0, 360, 150
 STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
 CAPTION "Player controls"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -83,7 +84,54 @@ BEGIN
     PUSHBUTTON      "Subtitles: off",IDC_SUBS,244,94,112,14
     LTEXT           "Subtitle:",IDC_SUB_LABEL,4,114,34,9
     EDITTEXT        IDC_SUBTEXT,40,112,316,12,ES_AUTOHSCROLL | ES_READONLY
+    PUSHBUTTON      "Sound: off",IDC_SOUND,4,130,140,14
 END
 
 IDR_MIGRATE RCDATA "migrate.ps1"
 IDR_MAINTAIN RCDATA "maintain.ps1"
+
+IDD_SOUND DIALOGEX 0, 0, 280, 214
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Sound"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "&Mode:",-1,7,9,60,9
+    COMBOBOX        IDC_SND_MODE,70,7,203,120,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "",IDC_SND_INFO,7,24,266,18
+    LTEXT           "&Bass:",-1,7,48,60,9
+    CONTROL         "",IDC_SND_BASS,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,46,203,14
+    LTEXT           "M&id:",-1,7,66,60,9
+    CONTROL         "",IDC_SND_MID,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,64,203,14
+    LTEXT           "&Treble:",-1,7,84,60,9
+    CONTROL         "",IDC_SND_TREBLE,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,82,203,14
+    LTEXT           "&Voice clarity:",-1,7,102,60,9
+    CONTROL         "",IDC_SND_VOICE,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,100,203,14
+    LTEXT           "Surround &amount:",-1,7,120,62,9
+    CONTROL         "",IDC_SND_AMOUNT,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,118,203,14
+    AUTOCHECKBOX    "Bass ma&nagement: send low frequencies to the subwoofer",IDC_SND_BM,7,140,266,10
+    LTEXT           "&Crossover:",-1,7,158,60,9
+    COMBOBOX        IDC_SND_XO,70,156,80,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON      "&Speakers: placement, delay, level...",IDC_SND_SPK,7,174,150,14
+    PUSHBUTTON      "&Reset",IDC_SND_RESET,7,192,50,14
+    DEFPUSHBUTTON   "Close",IDOK,223,192,50,14
+END
+
+IDD_SPEAKERS DIALOGEX 0, 0, 280, 150
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Speakers"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "S&peaker:",-1,7,9,60,9
+    COMBOBOX        IDC_SPK_WHICH,70,7,203,120,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Angle:",-1,7,30,60,9
+    CONTROL         "",IDC_SPK_ANGLE,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,28,203,14
+    LTEXT           "&Height:",-1,7,50,60,9
+    CONTROL         "",IDC_SPK_HEIGHT,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,48,203,14
+    LTEXT           "&Delay:",-1,7,70,60,9
+    CONTROL         "",IDC_SPK_DELAY,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,68,203,14
+    LTEXT           "&Level:",-1,7,90,60,9
+    CONTROL         "",IDC_SPK_LEVEL,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,88,203,14
+    LTEXT           "Angle and height move speakers in headphone surround. Delay and level work in every mode.",-1,7,108,266,18
+    PUSHBUTTON      "&Reset speakers",IDC_SPK_RESET,7,130,70,14
+    DEFPUSHBUTTON   "Close",IDOK,223,130,50,14
+END
