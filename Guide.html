@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>foobar2000 Portable with FooEnhancements: Guide</title>
+<style>
+body { font-family: Segoe UI, Arial, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em; line-height: 1.5; }
+table { border-collapse: collapse; margin: 0.5em 0 1em; }
+th, td { border: 1px solid #888; padding: 0.3em 0.6em; text-align: left; vertical-align: top; }
+kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb; border-radius: 3px; padding: 0 0.25em; }
+.note { border-left: 4px solid #46a; padding-left: 0.8em; }
+</style>
+</head>
+<body>
+
+<h1>foobar2000 Portable with FooEnhancements</h1>
+<p>This is foobar2000, a free music player for Windows, set up as a portable copy with extra features added. Most of foobar2000 works as normal, and you can search the web for help with ordinary foobar2000 features. The parts marked <strong>Custom</strong> in this guide are only found in this version, so web searches won't cover them.</p>
+
+<h2>Contents</h2>
+<ul>
+<li><a href="#start">Getting started</a></li>
+<li><a href="#transfer">Moving over from another foobar2000 (Custom)</a></li>
+<li><a href="#basics">Using foobar2000: the basics</a></li>
+<li><a href="#youtube">YouTube</a></li>
+<li><a href="#bookmarks">Bookmarks and Jump to (Custom)</a></li>
+<li><a href="#saved">Saved and protected playlists (Custom)</a></li>
+<li><a href="#controls">Player controls window (Custom)</a></li>
+<li><a href="#speed">Speed and sleep timer (Custom)</a></li>
+<li><a href="#subs">Subtitles (Custom)</a></li>
+<li><a href="#updates">Updates (Custom)</a></li>
+<li><a href="#global">Global shortcuts (Custom)</a></li>
+<li><a href="#speech">Screen reader speech (Custom)</a></li>
+<li><a href="#keys">All keyboard shortcuts</a></li>
+<li><a href="#menu">The Enhancements menu (Custom)</a></li>
+<li><a href="#trouble">Problems and fixes</a></li>
+<li><a href="#about">What's inside</a></li>
+</ul>
+
+<h2 id="start">Getting started</h2>
+<ol>
+<li>Put the folder anywhere you like, for example <code>C:\foobar2000</code>. Keep everything in the folder together.</li>
+<li>Open <code>foobar2000.exe</code>.</li>
+<li>The first time, foobar2000 asks you to choose a layout. Any choice is fine; you can change it later in View, Layout.</li>
+</ol>
+<p>Everything (settings, playlists, bookmarks) is saved inside the <code>profile</code> folder. Nothing is installed in Windows, so you can copy the whole folder to a USB stick or another PC. To make a backup, copy the folder while foobar2000 is closed.</p>
+
+<h2 id="transfer">Moving over from another foobar2000 (Custom)</h2>
+<p>If this PC already has foobar2000 installed in the normal way, this copy notices it the first time it starts. It asks: would you like to transfer your playlists and settings over to this portable version and register it as your default player?</p>
+<ul>
+<li><strong>Yes:</strong> foobar2000 closes, copies your playlists, bookmarks and settings across, and opens again. Then:
+ <ul>
+ <li>Start menu and desktop shortcuts now open this copy.</li>
+ <li>Audio files offer this copy under Open with.</li>
+ <li>Windows' Default apps page opens. Under Music player, choose foobar2000. Windows only lets you make this choice yourself.</li>
+ </ul>
+ Before that, it also asks whether to uninstall the old installed foobar2000. That needs administrator permission, so Windows will show a prompt. Your old playlists are never deleted.</li>
+<li><strong>No:</strong> it won't ask again.</li>
+<li><strong>Cancel:</strong> it asks next time.</li>
+</ul>
+<p>Whatever this copy had before is saved in a folder called <code>profile-before-transfer</code> followed by the date. What happened is written in <code>profile\migration-log.txt</code>. To do it later, use Playback, Enhancements, Transfer from installed foobar2000.</p>
+
+<h2 id="basics">Using foobar2000: the basics</h2>
+<p>These are standard foobar2000 features.</p>
+<h3>Playlists</h3>
+<p>foobar2000 plays from playlists. You can have as many as you like, and each one is a list of files or links. The playlist you're in is called the active playlist.</p>
+<ul>
+<li>Open a file: <kbd>Ctrl+O</kbd>. This normally replaces the active playlist with what you open.</li>
+<li>Add files without clearing: drag them in, or right-click a file in File Explorer and choose Add to foobar2000 playlist.</li>
+<li>Add a link, such as a YouTube or radio address: <kbd>Ctrl+U</kbd> (File, Add location).</li>
+<li>New playlist: <kbd>Ctrl+N</kbd>. Rename it with File, Rename playlist or by right-clicking its tab.</li>
+<li>Close a playlist: <kbd>Ctrl+W</kbd>.</li>
+<li>Switch playlists: use the playlist tabs or the View menu's playlist list. With the default layout, <kbd>Ctrl+Tab</kbd> often works.</li>
+<li>Play a track: arrow to it and press <kbd>Enter</kbd>.</li>
+<li>Remove a track from the playlist (the file isn't deleted): <kbd>Delete</kbd>.</li>
+<li>Search the active playlist: <kbd>Ctrl+F</kbd>.</li>
+<li>Track details: <kbd>Alt+Enter</kbd> (Properties).</li>
+</ul>
+<h3>Playback</h3>
+<p>The Playback menu has play, pause, stop, next, previous, and order (shuffle, repeat). The volume is in the toolbar and in the <a href="#controls">Player controls window</a>.</p>
+<h3>Settings</h3>
+<p>File, Preferences (<kbd>Ctrl+P</kbd>). Useful pages:</p>
+<ul>
+<li><strong>Keyboard Shortcuts:</strong> change or add any key.</li>
+<li><strong>Playback, Output:</strong> choose which speakers or headphones to use.</li>
+<li><strong>Playback, DSP Manager:</strong> sound effects.</li>
+<li><strong>Media Library:</strong> point foobar2000 at your music folders so it can find everything.</li>
+</ul>
+<p>These defaults may differ if you changed them or transferred settings; check File, Preferences, Keyboard Shortcuts.</p>
+
+<h2 id="youtube">YouTube</h2>
+<p>YouTube works through the foo_youtube component. It already has everything it needs here: yt-dlp, Deno and FFmpeg are all included, and no account or cookies are needed.</p>
+<h3>Search</h3>
+<ol>
+<li>Press <kbd>Win+Shift+Y</kbd> from anywhere (Custom). foobar2000 comes to the front with the YouTube search open.</li>
+<li>Type what you're looking for and press <kbd>Enter</kbd>.</li>
+<li>The results go into a playlist. Arrow to one and press <kbd>Enter</kbd> to play it.</li>
+</ol>
+<h3>Play a link</h3>
+<p>Copy a YouTube address, press <kbd>Ctrl+U</kbd> in foobar2000, paste it, and press <kbd>Enter</kbd>. Playlist and channel links work too.</p>
+<h3>Other foo_youtube features</h3>
+<p>Right-click a YouTube track for options such as copying the link at the current time or opening it in the browser. foo_youtube's own settings are in File, Preferences, Tools, Youtube Source. For more, search the web for "foo_youtube", or visit fy.3dyd.com.</p>
+<p class="note">Tip: YouTube results can be saved like any other playlist. If you've got an audiobook or a long video, save a copy of its playlist (<kbd>Ctrl+Shift+S</kbd>) so loading something else doesn't wipe it out. See <a href="#saved">Saved and protected playlists</a>.</p>
+
+<h2 id="bookmarks">Bookmarks and Jump to (Custom)</h2>
+<p>Bookmarks belong to the playlist you set them in, so each playlist (for example, each audiobook) only shows its own. They stay with the playlist if you rename it.</p>
+<ul>
+<li><kbd>Ctrl+B</kbd> sets the quick bookmark. Each playlist has one, and every press moves it to where you are now. It tells you exactly where: "Bookmark set, track 3 of 12, Chapter 3, at 14:32".</li>
+<li><kbd>Ctrl+Shift+J</kbd> jumps straight back to the quick bookmark.</li>
+<li><kbd>Ctrl+Shift+B</kbd> adds a custom bookmark with a name. You can have as many as you like.</li>
+<li><kbd>Ctrl+T</kbd> tells you where you are: time, length, title, and track number in the playlist.</li>
+</ul>
+<h3>The Jump to dialog (Ctrl+J)</h3>
+<ul>
+<li><strong>Time box</strong> (focused when it opens): type a time and press <kbd>Enter</kbd>.
+ <ul>
+ <li><code>1:23</code> goes to 1 minute 23 seconds.</li>
+ <li><code>1:02:03</code> uses hours, minutes and seconds.</li>
+ <li><code>90</code> goes to 90 seconds.</li>
+ <li><code>+30</code> or <code>-30</code> jumps forward or back 30 seconds.</li>
+ </ul></li>
+<li><strong>Jump to quick bookmark</strong> button: says which track and time it holds.</li>
+<li><strong>Custom bookmarks</strong> list: arrow to one and press <kbd>Enter</kbd>. The buttons after it rename, delete, or add a bookmark where you are now.</li>
+</ul>
+<p>If a bookmark is on a different track, it plays that track and goes to the right spot.</p>
+
+<h2 id="saved">Saved and protected playlists (Custom)</h2>
+<p><kbd>Ctrl+Shift+S</kbd> saves a copy of the playlist you're in, under a name you choose.</p>
+<ul>
+<li>You're switched to the copy, and playback carries on from the same track and spot, now playing from the copy. If you were paused, it stays paused.</li>
+<li>The copy is <strong>protected</strong>. If anything is about to clear it, for example opening a file into it or loading a YouTube link on top of it, you get a warning: you're about to clear the existing playlist, how many tracks it has, and which playlist it is. No is the default, and keeps the playlist exactly as it was.</li>
+<li>Adding tracks, or removing just a few, works normally with no warning.</li>
+<li>To protect any playlist, or turn protection off: Playback, Enhancements, Protect current playlist.</li>
+</ul>
+<p>Example: you're listening to an audiobook. Save a copy of its playlist, set bookmarks as you go, and play other things in your main playlist. Your book and your place in it stay safe.</p>
+
+<h2 id="controls">Player controls window (Custom)</h2>
+<p><kbd>Ctrl+Shift+P</kbd> opens a window you can tab through, in this order:</p>
+<ol>
+<li>Now playing: the time and track, read-only</li>
+<li>Seek slider: the arrow keys move 5 seconds, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> 30 seconds, <kbd>Home</kbd> and <kbd>End</kbd> go to the start and end</li>
+<li>Previous, Rewind (10 seconds), Play/Pause, Stop, Fast forward (10 seconds), Next</li>
+<li>Playback speed</li>
+<li>Sleep timer</li>
+<li>Add bookmark, Jump to, Save playlist copy</li>
+<li>Subtitles button, then the current subtitle line</li>
+</ol>
+<p><kbd>Escape</kbd> closes it. All the shortcuts in this guide work inside it too. The same controls can also go into the main window as a panel: View, Layout, Enable layout editing mode, then add "Player controls (Foobar Enhancements)".</p>
+
+<h2 id="speed">Speed and sleep timer (Custom)</h2>
+<h3>Playback speed</h3>
+<p>From 0.5x to 3x, without changing the pitch, so voices sound normal, just faster or slower. It suits audiobooks and podcasts best. Music can warble a little at the extremes.</p>
+<ul>
+<li><kbd>Ctrl+Shift+Period</kbd> plays faster.</li>
+<li><kbd>Ctrl+Shift+Comma</kbd> plays slower.</li>
+<li><kbd>Ctrl+Shift+Slash</kbd> goes back to normal.</li>
+</ul>
+<p>Or choose a speed in the Player controls window. A change takes about a second to be heard.</p>
+<h3>Sleep timer</h3>
+<p>Use Playback, Enhancements, Sleep timer, or the button in the Player controls window. Type:</p>
+<ul>
+<li>a number of minutes,</li>
+<li><code>E</code> to stop at the end of the current track,</li>
+<li>or <code>0</code> to turn it off.</li>
+</ul>
+<p>The button and the menu item show the time left.</p>
+
+<h2 id="subs">Subtitles (Custom)</h2>
+<p>Subtitle lines are shown in the Player controls window and spoken as they come up. Handy for films, YouTube rips, or a song's lyrics.</p>
+<p>Where they come from:</p>
+<ul>
+<li><strong>Automatically:</strong> a subtitle file next to the track with the same name, such as <code>Episode 1.srt</code> next to <code>Episode 1.mp4</code>, or <code>Episode 1.en.srt</code>. <code>.srt</code>, <code>.vtt</code> and <code>.lrc</code> files are all supported. Synced lyrics stored inside the track's tags work too.</li>
+<li><strong>Yourself:</strong> load any subtitle file for whatever is playing.</li>
+</ul>
+<p>In the Player controls window, the Subtitles button says whether they're on, off, or available for this track. Press it for a menu:</p>
+<ul>
+<li>Load subtitle file</li>
+<li>Use this track's subtitles</li>
+<li>Speak subtitle lines (on by default)</li>
+<li>Turn subtitles off</li>
+</ul>
+<p>The same commands are in Playback, Enhancements.</p>
+<p class="note">Subtitles built into video files (inside an .mkv or .mp4) and YouTube's own captions can't be read yet. Save them as an .srt file next to the track instead.</p>
+
+<h2 id="updates">Updates (Custom)</h2>
+<p>Once a day, FooEnhancements checks its GitHub page for a new version. If there is one, it tells you what's new and asks whether to install it. Say yes, and foobar2000 asks to confirm, then restarts with the new version. You can also check yourself with Playback, Enhancements, Check for updates, or turn automatic checks off there.</p>
+
+<h2 id="global">Global shortcuts (Custom)</h2>
+<p>These work from any program while foobar2000 is running, even when it's minimised, and each one speaks the result.</p>
+<table>
+<tr><th scope="col">Keys</th><th scope="col">What it does</th></tr>
+<tr><td><kbd>Ctrl+Shift+Space</kbd></td><td>Play or pause</td></tr>
+<tr><td><kbd>Ctrl+Alt+Up</kbd> / <kbd>Down</kbd></td><td>Volume up / down</td></tr>
+<tr><td><kbd>Ctrl+Alt+Left</kbd> / <kbd>Right</kbd></td><td>Back / forward 5 seconds</td></tr>
+<tr><td><kbd>Ctrl+Alt+Shift+Left</kbd> / <kbd>Right</kbd></td><td>Back / forward 30 seconds</td></tr>
+<tr><td><kbd>Ctrl+Alt+Shift+T</kbd></td><td>Speak the current time and track</td></tr>
+<tr><td><kbd>Win+Shift+Y</kbd></td><td>Bring foobar2000 to the front and open YouTube search</td></tr>
+</table>
+<p class="note">NVDA normally uses <kbd>Ctrl+Alt+arrows</kbd> to move around tables in web pages and Word. While foobar2000 is running, these keys go to foobar2000 instead. To get them back, turn off Playback, Enhancements, Use global shortcuts.</p>
+
+<h2 id="speech">Screen reader speech (Custom)</h2>
+<p>Everything this version does is announced: bookmarks, jumps, speed, volume, the sleep timer, and warnings. NVDA speaks it directly; other screen readers get it through Windows notifications. Turn it off with Playback, Enhancements, Announce to screen reader. Every announcement is also written to View, Console.</p>
+
+<h2 id="keys">All keyboard shortcuts</h2>
+<h3>Custom (in foobar2000's window)</h3>
+<table>
+<tr><th scope="col">Keys</th><th scope="col">What it does</th></tr>
+<tr><td><kbd>Ctrl+B</kbd></td><td>Set the quick bookmark</td></tr>
+<tr><td><kbd>Ctrl+Shift+B</kbd></td><td>Add a custom bookmark</td></tr>
+<tr><td><kbd>Ctrl+J</kbd></td><td>Jump to a time or bookmark</td></tr>
+<tr><td><kbd>Ctrl+Shift+J</kbd></td><td>Jump to the quick bookmark</td></tr>
+<tr><td><kbd>Ctrl+T</kbd></td><td>Speak where you are</td></tr>
+<tr><td><kbd>Ctrl+Shift+P</kbd></td><td>Player controls window</td></tr>
+<tr><td><kbd>Ctrl+Shift+S</kbd></td><td>Save a protected copy of the playlist</td></tr>
+<tr><td><kbd>Ctrl+Shift+Period</kbd></td><td>Faster</td></tr>
+<tr><td><kbd>Ctrl+Shift+Comma</kbd></td><td>Slower</td></tr>
+<tr><td><kbd>Ctrl+Shift+Slash</kbd></td><td>Normal speed</td></tr>
+</table>
+<p>Plus the <a href="#global">global shortcuts</a>.</p>
+<h3>Standard foobar2000</h3>
+<table>
+<tr><th scope="col">Keys</th><th scope="col">What it does</th></tr>
+<tr><td><kbd>Ctrl+O</kbd></td><td>Open files</td></tr>
+<tr><td><kbd>Ctrl+U</kbd></td><td>Add a location (link)</td></tr>
+<tr><td><kbd>Ctrl+N</kbd></td><td>New playlist</td></tr>
+<tr><td><kbd>Ctrl+W</kbd></td><td>Close playlist</td></tr>
+<tr><td><kbd>Ctrl+F</kbd></td><td>Search the playlist</td></tr>
+<tr><td><kbd>Ctrl+P</kbd></td><td>Preferences</td></tr>
+<tr><td><kbd>Alt+Enter</kbd></td><td>Track properties</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Play the selected track</td></tr>
+<tr><td><kbd>Delete</kbd></td><td>Remove from playlist</td></tr>
+</table>
+<p>If a custom key clashes with one of yours, turn off Playback, Enhancements, Use built-in shortcuts. Then set your own keys in File, Preferences, Keyboard Shortcuts, where the commands are listed under Playback, Enhancements.</p>
+
+<h2 id="menu">The Enhancements menu (Custom)</h2>
+<p>Every custom command is in Playback, Enhancements, so you can find them without remembering the keys. It also has these settings, which are checked when on:</p>
+<ul>
+<li>Use built-in shortcuts</li>
+<li>Use global shortcuts</li>
+<li>Announce to screen reader</li>
+<li>Protect current playlist</li>
+<li>Transfer from installed foobar2000</li>
+<li>Load subtitle file, and subtitles on or off</li>
+<li>Check for updates, and check automatically</li>
+</ul>
+
+<h2 id="trouble">Problems and fixes</h2>
+<dl>
+<dt>Nothing is spoken</dt>
+<dd>Check that Playback, Enhancements, Announce to screen reader is checked. Then look in View, Console for lines starting "Foobar Enhancements:". If they're there, the command worked and only the speech failed.</dd>
+<dt>A global shortcut does nothing</dt>
+<dd>Another program may already use that key. View, Console lists any keys that couldn't be used.</dd>
+<dt>YouTube stops working</dt>
+<dd>foo_youtube updates yt-dlp by itself. If YouTube still fails, check that <code>deno.exe</code> is still in <code>profile\foo_youtube\managed</code> (inside the folder with the long name). If YouTube says to sign in to confirm you're not a bot, foo_youtube's preferences can use browser cookies.</dd>
+<dt>Speed sounds wrong after uninstalling the extras</dt>
+<dd>Remove "Playback speed (Foobar Enhancements)" from File, Preferences, Playback, DSP Manager.</dd>
+<dt>Anything else</dt>
+<dd>For standard foobar2000 features, the web has lots of help: search for "foobar2000" plus what you want to do. The custom features are only described here.</dd>
+</dl>
+
+<h2 id="about">What's inside</h2>
+<ul>
+<li>foobar2000 2.25.2, 64-bit, portable (foobar2000.org)</li>
+<li>FooEnhancements: the custom features in this guide</li>
+<li>foo_youtube 3.9.6 (fy.3dyd.com), with its own FFmpeg</li>
+<li>yt-dlp (kept up to date by foo_youtube) and Deno 2.5.6, which yt-dlp needs for YouTube</li>
+<li>NVDA controller client (NV Access, LGPL) for speech</li>
+</ul>
+</body>
+</html>
