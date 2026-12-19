@@ -29,7 +29,7 @@
 #pragma comment(lib, "ole32.lib")
 
 #define COMPONENT_NAME "Foobar Enhancements"
-#define COMPONENT_VERSION "1.4.5"
+#define COMPONENT_VERSION "1.4.6"
 #define UPDATE_REPO "TheDominionProject/FooEnhancements"
 
 DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
@@ -1757,7 +1757,14 @@ struct UpdateItem { std::string name, have, latest, url; };
 
 void checkForUpdates(bool manual) {
 	if (g_updateBusy.exchange(true)) { if (manual) speak("Already checking"); return; }
-	if (manual) speak("Checking for updates. This can take a minute.");
+	if (manual) {
+		speak("Checking for updates and testing YouTube. About 15 seconds.");
+		// Say "still checking" every 10 seconds so it never seems stuck.
+		SetTimer(nullptr, 0, 10000, [](HWND, UINT, UINT_PTR id, DWORD) {
+			if (!g_updateBusy) { KillTimer(nullptr, id); return; }
+			speak("Still checking");
+		});
+	}
 	cfg_lastUpdateCheck = (int64_t)time(nullptr);
 	std::thread([manual] {
 		std::vector<UpdateItem> items; std::string notes; bool online = false;

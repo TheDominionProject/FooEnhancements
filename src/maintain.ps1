@@ -54,7 +54,9 @@ function Install-FooEnhPlugin($dir) {
 $tools = Join-Path $profileDir 'foo_enhancements-tools'
 New-Item -ItemType Directory -Force $tools | Out-Null
 $stamp = Join-Path $tools 'last-update.txt'
-$weekly = ($mode -eq 'manual') -or -not (Test-Path $stamp) -or (((Get-Date) - (Get-Item $stamp).LastWriteTime).TotalDays -gt 6)
+$age = if (Test-Path $stamp) { ((Get-Date) - (Get-Item $stamp).LastWriteTime).TotalDays } else { 999 }
+# Background: weekly. Checking by hand: if more than a day has passed.
+$weekly = ($age -gt 6) -or (($mode -eq 'manual') -and ($age -gt 1))
 $tmp = Join-Path $env:TEMP ('fooenh-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $tmp | Out-Null
 
@@ -127,19 +129,31 @@ try {
 	# --- Manual check: actually try YouTube, no cookies.
 	if ($mode -eq 'manual' -and $dirs.Count) {
 		$exe = Join-Path $dirs[0].FullName 'yt-dlp.exe'
-		$rt = (& $exe -v --simulate --no-warnings 'ytsearch1:test' 2>&1 | Select-String 'JS runtimes:' | Select-Object -First 1)
-		if ($rt) { Note OK 'JavaScript' (($rt.ToString() -replace '.*JS runtimes:\s*', '')) }
-		function Try-Yt($name, [string[]]$a) {
-			$o = & $exe --no-warnings @a 2>&1 | Out-String
-			if ($LASTEXITCODE -eq 0 -and $o.Trim()) { Note OK $name (($o.Trim() -split "`n")[0].Trim()) }
-			else { Note FAIL $name (($o -split "`n" | Where-Object { $_ -match 'ERROR' } | Select-Object -First 1) -replace '^.*ERROR:\s*', '') }
+		# All tests at once: each yt-dlp run takes a few seconds, mostly starting up.
+		$tests = [ordered]@{
+			'Video'       = @('-f', 'ba', '--simulate', '--print', 'title', 'https://www.youtube.com/watch?v=jNQXAC9IVRw')
+			'Search'      = @('--flat-playlist', '-I', '1', '--print', 'title', 'ytsearch1:audiobook')
+			'Channel'     = @('--flat-playlist', '-I', '1', '--print', 'title', 'https://www.youtube.com/@YouTube/videos')
+			'Playlist'    = @('--flat-playlist', '-I', '1', '--print', 'title', 'https://www.youtube.com/playlist?list=UUBR8-60-B28hp2BmDPdntcQ')
+			'Live stream' = @('-f', 'ba', '--simulate', '--print', 'title', 'https://www.youtube.com/@LofiGirl/live')
 		}
-		Try-Yt 'Video' @('-f', 'ba', '--simulate', '--print', 'title', 'https://www.youtube.com/watch?v=jNQXAC9IVRw')
-		Try-Yt 'Search' @('--flat-playlist', '-I', '1', '--print', 'title', 'ytsearch1:audiobook')
-		Try-Yt 'Channel' @('--flat-playlist', '-I', '1', '--print', 'title', 'https://www.youtube.com/@YouTube/videos')
-		$pl = (& $exe --no-warnings --flat-playlist -I 1 --print url 'https://www.youtube.com/@LofiGirl/playlists' 2>$null | Select-Object -First 1)
-		if ($pl) { Try-Yt 'Playlist' @('--flat-playlist', '-I', '1', '--print', 'title', $pl) } else { Note FAIL 'Playlist' "couldn't list a channel's playlists" }
-		Try-Yt 'Live stream' @('-f', 'ba', '--simulate', '--print', 'title', 'https://www.youtube.com/@LofiGirl/live')
+		$procs = [ordered]@{}
+		foreach ($name in $tests.Keys) {
+			$psi = New-Object System.Diagnostics.ProcessStartInfo
+			$psi.FileName = $exe
+			$psi.Arguments = (@('--no-warnings') + $tests[$name] | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
+			$psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+			$psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+			$pr = [System.Diagnostics.Process]::Start($psi)
+			$procs[$name] = @{ p = $pr; out = $pr.StandardOutput.ReadToEndAsync(); err = $pr.StandardError.ReadToEndAsync() }
+		}
+		foreach ($name in $procs.Keys) {
+			$x = $procs[$name]
+			if (-not $x.p.WaitForExit(90000)) { try { $x.p.Kill() } catch {}; Note FAIL $name 'timed out'; continue }
+			$o = $x.out.Result.Trim(); $e = $x.err.Result
+			if ($x.p.ExitCode -eq 0 -and $o) { Note OK $name (($o -split "`n")[0].Trim()) }
+			else { Note FAIL $name ((($e -split "`n") | Where-Object { $_ -match 'ERROR' } | Select-Object -First 1) -replace '^.*ERROR:\s*', '') }
+		}
 	}
 }
 catch { Note FAIL 'Maintenance' $_.Exception.Message }
