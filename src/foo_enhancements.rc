@@ -136,3 +136,4 @@ BEGIN
     DEFPUSHBUTTON   "Close",IDOK,223,130,50,14
 END
 IDR_YTCFG RCDATA "foo_youtube-template.cfg"
+IDR_UPDATE RCDATA "update.ps1"

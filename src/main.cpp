@@ -29,7 +29,7 @@
 #pragma comment(lib, "ole32.lib")
 
 #define COMPONENT_NAME "Foobar Enhancements"
-#define COMPONENT_VERSION "1.4.6"
+#define COMPONENT_VERSION "1.4.7"
 #define UPDATE_REPO "TheDominionProject/FooEnhancements"
 
 DECLARE_COMPONENT_VERSION(COMPONENT_NAME, COMPONENT_VERSION,
@@ -1755,6 +1755,56 @@ void startMaintenanceQuietly() {
 
 struct UpdateItem { std::string name, have, latest, url; };
 
+std::wstring updateResultPath() { return profileDir() + L"\\foo_enhancements-update-result.txt"; }
+
+// Installs downloaded packages: a helper waits for foobar2000 to close, swaps the files, and opens it again.
+// (Passing a .fb2k-component to foobar2000.exe doesn't install it: foobar2000 tries to play it.)
+bool installUpdatesAndRestart(const std::vector<std::pair<UpdateItem, std::wstring>>& files) {
+	wchar_t own[MAX_PATH]; GetModuleFileNameW(core_api::get_my_instance(), own, MAX_PATH);
+	std::wstring ownDir = own; ownDir.resize(ownDir.find_last_of(L"\\/"));
+	std::string list;
+	for (auto& f : files) {
+		std::wstring dir = f.first.name == "foo_youtube" ? fooYoutubeDir() : ownDir;
+		if (dir.empty()) return false;
+		list += f.first.name + "|" + f.first.latest + "|" + U(f.second.c_str()).c_str() + "|" + U(dir.c_str()).c_str() + "\r\n";
+	}
+	HMODULE mod = core_api::get_my_instance();
+	HRSRC rs = FindResourceW(mod, MAKEINTRESOURCEW(IDR_UPDATE), (LPCWSTR)RT_RCDATA); if (!rs) return false;
+	const void* data = LockResource(LoadResource(mod, rs)); DWORD size = SizeofResource(mod, rs);
+	wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
+	auto put = [](const std::wstring& path, const void* d, DWORD n) {
+		HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return false;
+		DWORD w = 0; bool ok = WriteFile(h, d, n, &w, nullptr) && w == n; CloseHandle(h); return ok;
+	};
+	std::wstring script = std::wstring(tmp) + L"foo_enhancements_update.ps1", listFile = std::wstring(tmp) + L"foo_enhancements_update.txt";
+	if (!put(script, data, size) || !put(listFile, list.data(), (DWORD)list.size())) return false;
+	wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
+	std::wstring args = L"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + script + L"\" " + std::to_wstring(GetCurrentProcessId()) +
+		L" \"" + exe + L"\" " + (sizeof(void*) == 8 ? L"x64" : L"x86") + L" \"" + listFile + L"\" \"" + updateResultPath() + L"\"";
+	if ((INT_PTR)ShellExecuteW(nullptr, L"open", L"powershell.exe", args.c_str(), nullptr, SW_HIDE) <= 32) return false;
+	speak("Installing. foobar2000 will close and open again by itself.");
+	SetTimer(nullptr, 0, 3000, [](HWND, UINT, UINT_PTR id, DWORD) { KillTimer(nullptr, id); standard_commands::main_exit(); });
+	return true;
+}
+
+// After the restart: say how the update went.
+void reportFinishedUpdate() {
+	std::wstring path = updateResultPath(), text;
+	if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+	bool read = subs::readFile(path, text); DeleteFileW(path.c_str()); if (!read) return;
+	pfc::string8 m; bool failed = false;
+	for (auto& l : subs::lines(text)) {
+		pfc::list_t<pfc::string8> f; pfc::splitStringSimple_toList(f, '|', U(l.c_str()).c_str());
+		if (f.get_count() < 3) continue;
+		if (strcmp(f[0], "FAIL") == 0) failed = true;
+		m << f[1] << " " << f[2] << ".\n";
+	}
+	if (m.is_empty()) return;
+	FB2K_console_formatter() << "Foobar Enhancements: " << m;
+	speak(m);
+	if (failed) MessageBoxW(core_api::get_main_window(), W(m).c_str(), L"Foobar Enhancements updates", MB_OK | MB_ICONWARNING);
+}
+
 void checkForUpdates(bool manual) {
 	if (g_updateBusy.exchange(true)) { if (manual) speak("Already checking"); return; }
 	if (manual) {
@@ -1805,7 +1855,13 @@ void checkForUpdates(bool manual) {
 				report << (bad ? "Problem: " : "") << f[1] << ": " << f[2] << "\n";
 				FB2K_console_formatter() << "Foobar Enhancements: " << l.c_str();
 			}
-			if (!online && manual) { speak("Couldn't check for updates. Are you online?"); }
+			if (!online) {
+				if (manual) {
+					speak("Couldn't check for updates");
+					MessageBoxW(core_api::get_main_window(), L"Couldn't check for updates. Check your internet connection and try again.", L"Foobar Enhancements", MB_OK | MB_ICONWARNING);
+				}
+				return;
+			}
 			if (items.empty()) {
 				if (manual) {
 					pfc::string8 m; m << "Everything is up to date. Foobar Enhancements " << COMPONENT_VERSION;
@@ -1824,7 +1880,7 @@ void checkForUpdates(bool manual) {
 				msg << "\nWhat's new in Foobar Enhancements:\n" << n.c_str() << "\n";
 			}
 			if (!report.is_empty()) msg << "\nYouTube check:\n" << report;
-			msg << "\nDownload and install now? foobar2000 will ask to confirm and then restart.";
+			msg << "\nDownload and install now? foobar2000 will close, install them, and open again by itself.";
 			speak("Updates available");
 			if (MessageBoxW(core_api::get_main_window(), W(msg).c_str(), L"Foobar Enhancements updates", MB_YESNO | MB_ICONINFORMATION) != IDYES) {
 				for (auto& it : items) if (it.name == "foo_youtube") cfg_skipFy = it.latest.c_str();
@@ -1833,16 +1889,19 @@ void checkForUpdates(bool manual) {
 			speak("Downloading updates");
 			std::thread([items] {
 				wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
-				std::wstring args; bool ok = true;
+				std::vector<std::pair<UpdateItem, std::wstring>> files; bool ok = true;
 				for (auto& it : items) {
 					std::wstring file = std::wstring(tmp) + W(it.url.substr(it.url.find_last_of('/') + 1).c_str());
 					std::string body; if (!httpGet(W(it.url.c_str()), body, file)) { ok = false; break; }
-					args += L"\"" + file + L"\" ";
+					files.push_back({ it, file });
 				}
-				fb2k::inMainThread([ok, args] {
+				fb2k::inMainThread([ok, files] {
 					if (!ok) { speak("A download failed. Try again later."); return; }
-					wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
-					ShellExecuteW(nullptr, L"open", exe, args.c_str(), nullptr, SW_SHOWNORMAL);
+					if (!installUpdatesAndRestart(files)) {
+						speak("The update couldn't be installed");
+						MessageBoxW(core_api::get_main_window(), L"The update couldn't be installed. You can install it by hand from https://github.com/" TEXT(UPDATE_REPO) L"/releases/latest",
+							L"Foobar Enhancements updates", MB_OK | MB_ICONWARNING);
+					}
 				});
 			}).detach();
 		});
@@ -1869,6 +1928,7 @@ public:
 		m_timer = SetTimer(nullptr, 0, 1000, SleepTick);
 		applyGlobalHotkeys();
 		fb2k::inMainThread(installAllLocks);
+		SetTimer(nullptr, 0, 2000, [](HWND, UINT, UINT_PTR id, DWORD) { KillTimer(nullptr, id); reportFinishedUpdate(); });
 		SetTimer(nullptr, 0, 2500, [](HWND, UINT, UINT_PTR id, DWORD) { KillTimer(nullptr, id); offerMigration(false); });
 		SetTimer(nullptr, 0, 15000, [](HWND, UINT, UINT_PTR id, DWORD) {
 			KillTimer(nullptr, id);

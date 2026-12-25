@@ -199,7 +199,7 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <ul>
 <li><strong>Every time foobar2000 starts:</strong> it quietly makes sure yt-dlp and Deno are in place, putting them back if anything removed them. YouTube needs both.</li>
 <li><strong>Once a week:</strong> it updates yt-dlp and Deno.</li>
-<li><strong>Once a day:</strong> it checks for new versions of FooEnhancements and foo_youtube. If there are any, it lists them and asks whether to install them. foobar2000 then asks to confirm and restarts.</li>
+<li><strong>Once a day:</strong> it checks for new versions of FooEnhancements and foo_youtube. If there are any, it lists them and asks whether to install them. If you say yes, foobar2000 closes, installs them, opens again by itself and tells you it's done.</li>
 </ul>
 <h3>Checking by hand</h3>
 <p>Press <kbd>Ctrl+Shift+U</kbd>, or the <strong>Check for updates</strong> button in the Player controls window, or use Playback, Enhancements, Check for updates and test YouTube. It takes up to a minute. It:</p>
@@ -208,6 +208,7 @@ kbd { font-family: Consolas, monospace; background: #eee; border: 1px solid #bbb
 <li>updates yt-dlp and Deno,</li>
 <li>tests YouTube: a video, a search, a channel, a playlist and a live stream.</li>
 </ol>
+<p><strong>If you have version 1.4.6 or older,</strong> updating from inside foobar2000 doesn't work. Install the newest version by hand once: download <a href="https://github.com/TheDominionProject/FooEnhancements/releases/latest/download/foo_enhancements.fb2k-component">foo_enhancements.fb2k-component</a>, then in foobar2000 go to File, Preferences, Components, press Install, choose the file, press OK, and let foobar2000 restart. After that, updates install themselves.</p>
 <p>Then it tells you the result. Anything that failed is marked "Problem", and the details are also in View, Console.</p>
 <p>foo_youtube's built-in decoder can't read YouTube's newer HLS audio, so a small yt-dlp add-on that comes with Foobar Enhancements gives it direct formats instead. Live streams still use HLS, which works. The add-on is put back automatically if anything removes it.</p>
 <p>No cookies or YouTube account are needed. yt-dlp has two JavaScript engines to work with, Deno and the QuickJS that comes with foo_youtube, so if one breaks the other takes over.</p>
